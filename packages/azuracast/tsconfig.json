@@ -1,0 +1,4 @@
+{
+  "extends": "@auvyra/config/tsconfig/base.json",
+  "include": ["src"]
+}

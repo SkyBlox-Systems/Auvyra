@@ -1,0 +1,21 @@
+{
+  "name": "@auvyra/azuracast",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "undici": "^8.12.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@auvyra/config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.0"
+  }
+}

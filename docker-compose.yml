@@ -1,0 +1,76 @@
+# Run `node scripts/generate-env.mjs` first. See the Docker Installation docs.
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "${AUVYRA_PORT:-3000}:3000"
+    environment:
+      DATABASE_PROVIDER: mongodb
+      DATABASE_URL: "mongodb://auvyra:${MONGO_ROOT_PASSWORD:?Run node scripts/generate-env.mjs}@mongo:27017/auvyra?authSource=admin"
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:?Run node scripts/generate-env.mjs}"
+      SETUP_TOKEN: "${SETUP_TOKEN:?Run node scripts/generate-env.mjs}"
+      APP_URL: "${APP_URL:-http://localhost:3000}"
+      SITE_MODE: "${SITE_MODE:-station}"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      AUVYRA_SUPPORT_URL: "${AUVYRA_SUPPORT_URL:-https://auvyra.org/api/support}"
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+      UPDATES_DIR: /updates
+      AUVYRA_AUTO_UPDATES: "${AUVYRA_AUTO_UPDATES:-true}"
+      AUVYRA_CHANNEL: "${AUVYRA_CHANNEL:-}"
+      AZURACAST_ALLOW_PRIVATE_NETWORKS: "${AZURACAST_ALLOW_PRIVATE_NETWORKS:-false}"
+    volumes:
+      # Uploaded images, on a volume because everything else in this container is read-only.
+      - uploads:/data
+      - updates:/updates
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: auvyra
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD:?Run node scripts/generate-env.mjs}"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+
+  # Installs new versions of Auvyra when the dashboard asks (Dashboard, Updates). It can use Docker,
+  # so it's kept to that one job; the web container never gets Docker access. To update by hand
+  # instead, run `docker compose stop updater`. See the Updates docs.
+  updater:
+    image: docker:28-cli
+    restart: unless-stopped
+    command: ["sh", "-c", "while :; do cp /repo/scripts/updater/updater.sh /tmp/updater.sh && sh /tmp/updater.sh; sleep 30; done"]
+    environment:
+      AUVYRA_COMPOSE_FILE: docker-compose.yml
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/repo
+      - updates:/updates
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  uploads:
+  # Updates waiting to be installed, the updater's log, and the database backups it takes first.
+  updates:
+  mongo-data:

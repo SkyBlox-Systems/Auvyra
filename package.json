@@ -1,0 +1,33 @@
+{
+  "name": "auvyra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The open-source, self-hosted radio station website and management platform.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @auvyra/web dev",
+    "build": "pnpm -r build",
+    "start": "pnpm --filter @auvyra/web start",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:e2e": "pnpm --filter @auvyra/e2e test",
+    "db:init": "tsx --env-file-if-exists=.env packages/database/src/scripts/init.ts",
+    "env:generate": "node scripts/generate-env.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "^16.4.6",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.0.5"
+  }
+}

@@ -1,0 +1,222 @@
+/*
+ * What the Site Builder's design settings do. Each one is a data attribute on the
+ * station wrapper, so a choice changes every page without touching any component.
+ */
+
+.site-width {
+  max-width: var(--site-width, 72rem);
+}
+
+/* Buttons */
+[data-buttons="pill"] [data-slot="button"] {
+  border-radius: 9999px;
+}
+[data-buttons="square"] [data-slot="button"] {
+  border-radius: 0;
+}
+
+/* Cards */
+[data-cards="flat"] :is([data-slot="card"], .site-card) {
+  border-color: transparent;
+}
+[data-cards="elevated"] :is([data-slot="card"], .site-card) {
+  border-color: transparent;
+  box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.5);
+}
+[data-cards="glass"] :is([data-slot="card"], .site-card) {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+/* Section headings */
+[data-headings="plain"] .rail-rule {
+  display: none;
+}
+[data-headings="underline"] .rail-rule {
+  display: none;
+}
+[data-headings="underline"] .rail-heading {
+  border-bottom: 2px solid var(--primary);
+  padding-bottom: 0.375rem;
+}
+[data-headings="filled"] .rail-rule {
+  display: none;
+}
+[data-headings="filled"] .rail-heading {
+  background: var(--primary);
+  border-radius: calc(var(--radius) - 0.375rem);
+  padding: 0.375rem 0.625rem;
+}
+[data-headings="filled"] .rail-heading :is(.rail-title, a, svg) {
+  color: var(--primary-foreground);
+}
+[data-case="normal"] .rail-title {
+  letter-spacing: -0.01em;
+  text-transform: none;
+  font-size: 1.125rem;
+}
+
+/* Spacing */
+.site-stack {
+  display: grid;
+  gap: var(--site-gap, 2rem);
+}
+
+/* Site background */
+[data-pattern="dots"] {
+  background-image: radial-gradient(color-mix(in srgb, var(--foreground) 8%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+[data-pattern="grid"] {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+[data-pattern="diagonal"] {
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--foreground) 4%, transparent) 0 1px, transparent 1px 14px);
+}
+
+/* Scrolling text in the header */
+.site-ticker {
+  animation: site-ticker 28s linear infinite;
+  width: max-content;
+}
+.site-ticker:hover {
+  animation-play-state: paused;
+}
+@keyframes site-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Sections that appear as they scroll in. Without JavaScript they are simply there. */
+[data-motion-ready] [data-animate] {
+  opacity: 0;
+  transition:
+    opacity 0.7s var(--ease-out-expo),
+    transform 0.7s var(--ease-out-expo);
+}
+[data-motion-ready] [data-animate="rise"] {
+  transform: translateY(1.25rem);
+}
+[data-motion-ready] [data-animate].in-view {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-motion-ready] [data-animate] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .site-ticker {
+    animation: none;
+  }
+}
+
+/* A live feature with nothing to show leaves no gap behind. */
+[data-builder-id]:empty {
+  display: none;
+}
+html[data-builder="edit"] [data-builder-id]:empty {
+  display: block;
+}
+
+/*
+ * The site's finish: depth on cards, a glow behind the page in the station's colour, and motion
+ * on the things people press. Each respects the Site Builder's card and heading choices above.
+ */
+[data-site]::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 44rem;
+  background: radial-gradient(60rem 32rem at 85% -8rem, color-mix(in srgb, var(--primary) 10%, transparent), transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.site-card {
+  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--foreground) 3%, transparent), transparent 55%);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--foreground) 5%, transparent) inset;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.25s,
+    translate 0.25s var(--ease-out-expo);
+}
+:is(a, li:has(> a:only-child)).site-card:hover,
+a:hover > .site-card {
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, var(--foreground) 5%, transparent) inset,
+    0 14px 32px -18px color-mix(in srgb, var(--primary) 70%, transparent);
+  translate: 0 -2px;
+}
+
+/* Section headings: the icon in a tinted tile, and a rule that fades out. */
+.rail-heading > svg:first-child {
+  box-sizing: content-box;
+  border-radius: calc(var(--radius) - 0.5rem);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  padding: 0.375rem;
+}
+.rail-rule {
+  border-top-style: solid;
+  border-image: linear-gradient(to right, color-mix(in srgb, var(--primary) 45%, transparent), transparent) 1;
+}
+
+/* The big play button on the homepage and Listen page. */
+.deck-play {
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--primary) 18%, transparent),
+    0 12px 32px -8px color-mix(in srgb, var(--primary) 80%, transparent);
+  transition:
+    scale 0.2s var(--ease-out-expo),
+    box-shadow 0.2s;
+}
+.deck-play:hover {
+  scale: 1.06;
+  box-shadow:
+    0 0 0 9px color-mix(in srgb, var(--primary) 22%, transparent),
+    0 14px 36px -8px color-mix(in srgb, var(--primary) 90%, transparent);
+}
+.deck-play:active {
+  scale: 0.97;
+}
+
+/* Quiet scrollbars for the lists that scroll inside the page. */
+[data-site] :is(ol, ul, div)[tabindex] {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-card,
+  .deck-play {
+    transition: none;
+  }
+  :is(a, li).site-card:hover,
+  a:hover > .site-card,
+  .deck-play:hover {
+    translate: none;
+    scale: none;
+  }
+}
+
+/* Larger small print across the station site: the smallest text was hard to read. */
+[data-site] {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+}
+
+/* Visible keyboard focus on everything people press. */
+[data-site] :is(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: calc(var(--radius) - 0.5rem);
+}

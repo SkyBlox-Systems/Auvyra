@@ -1,0 +1,75 @@
+import sanitize from "sanitize-html";
+import { getEnv } from "../env";
+
+/**
+ * Demo mode (AUVYRA_MODE=demo), for demo.auvyra.org. The station sets itself up with sample content
+ * and a shared admin login, and goes back to that at the top of every hour. Anything that could
+ * break the demo for the next visitor, reach other people, or put files on the server is locked.
+ */
+/** A made-up tag that marks what the link filter is taking out. */
+const DROPPED = "auvyra-dropped";
+
+export const isDemo = (): boolean => getEnv().AUVYRA_MODE === "demo";
+
+/** The shared login, shown on the sign-in page. It's public on purpose: the demo resets hourly. */
+export const DEMO_LOGIN = { name: "Demo Admin", email: "demo@auvyra.org", password: "auvyra-demo" } as const;
+
+export const DEMO_LOCKED_MESSAGE = "This is locked in the demo, so it keeps working for everyone. It works in your own Auvyra.";
+
+/** Returns the refusal while in demo mode, for an action to hand straight back. */
+export function demoLock(): { ok: false; message: string } | null {
+  return isDemo() ? { ok: false, message: DEMO_LOCKED_MESSAGE } : null;
+}
+
+/** The demo resets on the hour. */
+export function nextReset(now = new Date()): Date {
+  const next = new Date(now);
+  next.setUTCMinutes(0, 0, 0);
+  next.setUTCHours(next.getUTCHours() + 1);
+  return next;
+}
+
+/**
+ * What a visitor publishes on the demo stays on the demo: links and images from other sites are
+ * dropped, links in text keep their words, and custom CSS is cleared, so the demo can't be used to
+ * send people elsewhere or show outside content, for the hour it lasts. Works on any value, deeply.
+ */
+export function withoutOutsideLinks<T>(value: T, appUrl: string): T {
+  const own = new URL(appUrl).origin;
+  const outside = (text: string) => /^(https?:)?\/\//i.test(text) && (() => {
+    try {
+      return new URL(text, own).origin !== own;
+    } catch {
+      return true;
+    }
+  })();
+  const walk = (item: unknown, key?: string): unknown => {
+    if (typeof item === "string") {
+      if (key === "customCss") return "";
+      if (key && /(href|url|link|website)$/i.test(key) && outside(item)) return "";
+      // Rich text: an outside link keeps its words but loses where it goes, and an outside picture goes.
+      // Read with an HTML parser, not a pattern. A pattern missed links written without quotes, and
+      // could be made to take minutes by a long run of unclosed links, stopping the demo for everyone.
+      if (!/<(a|img)\b/i.test(item)) return item;
+      const marked = sanitize(item, {
+        allowedTags: false,
+        allowedAttributes: false,
+        allowVulnerableTags: true,
+        transformTags: {
+          a: (tagName, attribs) => (attribs.href && outside(attribs.href.trim()) ? { tagName: DROPPED, attribs: {} } : { tagName, attribs }),
+          img: (tagName, attribs) => (attribs.src && outside(attribs.src.trim()) ? { tagName: DROPPED, attribs: {} } : { tagName, attribs }),
+        },
+      });
+      return marked.replaceAll(`<${DROPPED}>`, "").replaceAll(`</${DROPPED}>`, "").replaceAll(`<${DROPPED} />`, "");
+    }
+    if (Array.isArray(item)) return item.map((entry) => walk(entry));
+    if (item && typeof item === "object" && !(item instanceof Date)) return Object.fromEntries(Object.entries(item).map(([name, entry]) => [name, walk(entry, name)]));
+    return item;
+  };
+  return walk(value) as T;
+}
+
+/** In demo mode, cleans what a visitor saves; otherwise hands it back untouched. */
+export function demoSafe<T>(input: T): T {
+  return isDemo() ? withoutOutsideLinks(input, getEnv().APP_URL) : input;
+}

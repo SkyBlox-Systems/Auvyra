@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/SkyBlox-Systems/Auvyra/security/advisories/new
+    about: Please report security problems privately, not in a public issue. See SECURITY.md.
+  - name: Documentation
+    url: https://docs.auvyra.org
+    about: Installing, updating and using Auvyra.

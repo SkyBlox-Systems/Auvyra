@@ -1,0 +1,78 @@
+# Runs Auvyra on MariaDB instead of MongoDB:
+#   docker compose -f docker-compose.mariadb.yml up -d --build
+# Run `node scripts/generate-env.mjs` first. See the MariaDB Setup docs.
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "${AUVYRA_PORT:-3000}:3000"
+    environment:
+      DATABASE_PROVIDER: mariadb
+      DATABASE_URL: "mariadb://auvyra:${MARIADB_PASSWORD:?Run node scripts/generate-env.mjs}@mariadb:3306/auvyra"
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:?Run node scripts/generate-env.mjs}"
+      SETUP_TOKEN: "${SETUP_TOKEN:?Run node scripts/generate-env.mjs}"
+      APP_URL: "${APP_URL:-http://localhost:3000}"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      AUVYRA_SUPPORT_URL: "${AUVYRA_SUPPORT_URL:-https://auvyra.org/api/support}"
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+      UPDATES_DIR: /updates
+      AUVYRA_AUTO_UPDATES: "${AUVYRA_AUTO_UPDATES:-true}"
+      AUVYRA_CHANNEL: "${AUVYRA_CHANNEL:-}"
+      AZURACAST_ALLOW_PRIVATE_NETWORKS: "${AZURACAST_ALLOW_PRIVATE_NETWORKS:-false}"
+    volumes:
+      - uploads:/data
+      - updates:/updates
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?Run node scripts/generate-env.mjs}"
+      MARIADB_DATABASE: auvyra
+      MARIADB_USER: auvyra
+      MARIADB_PASSWORD: "${MARIADB_PASSWORD:?Run node scripts/generate-env.mjs}"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  # Installs new versions of Auvyra when the dashboard asks (Dashboard, Updates). It can use Docker,
+  # so it's kept to that one job; the web container never gets Docker access. To update by hand
+  # instead, run `docker compose stop updater`. See the Updates docs.
+  updater:
+    image: docker:28-cli
+    restart: unless-stopped
+    command: ["sh", "-c", "while :; do cp /repo/scripts/updater/updater.sh /tmp/updater.sh && sh /tmp/updater.sh; sleep 30; done"]
+    environment:
+      AUVYRA_COMPOSE_FILE: docker-compose.mariadb.yml
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/repo
+      - updates:/updates
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Updates waiting to be installed, the updater's log, and the database backups it takes first.
+  updates:
+  uploads:
+  mariadb-data:

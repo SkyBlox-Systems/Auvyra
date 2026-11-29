@@ -1,0 +1,78 @@
+# Runs Auvyra on MySQL instead of MongoDB:
+#   docker compose -f docker-compose.mysql.yml up -d --build
+# Run `node scripts/generate-env.mjs` first. See the MySQL Setup docs.
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${AUVYRA_PORT:-3000}:3000"
+    environment:
+      DATABASE_PROVIDER: mysql
+      DATABASE_URL: "mysql://auvyra:${MYSQL_PASSWORD:?Run node scripts/generate-env.mjs}@mysql:3306/auvyra"
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:?Run node scripts/generate-env.mjs}"
+      SETUP_TOKEN: "${SETUP_TOKEN:?Run node scripts/generate-env.mjs}"
+      APP_URL: "${APP_URL:-http://localhost:3000}"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      AUVYRA_SUPPORT_URL: "${AUVYRA_SUPPORT_URL:-https://auvyra.org/api/support}"
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+      UPDATES_DIR: /updates
+      AUVYRA_AUTO_UPDATES: "${AUVYRA_AUTO_UPDATES:-true}"
+      AUVYRA_CHANNEL: "${AUVYRA_CHANNEL:-}"
+      AZURACAST_ALLOW_PRIVATE_NETWORKS: "${AZURACAST_ALLOW_PRIVATE_NETWORKS:-false}"
+    volumes:
+      - uploads:/data
+      - updates:/updates
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  mysql:
+    image: mysql:9
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?Run node scripts/generate-env.mjs}"
+      MYSQL_DATABASE: auvyra
+      MYSQL_USER: auvyra
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?Run node scripts/generate-env.mjs}"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --host=127.0.0.1 --user=auvyra --password=$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  # Installs new versions of Auvyra when the dashboard asks (Dashboard, Updates). It can use Docker,
+  # so it's kept to that one job; the web container never gets Docker access. To update by hand
+  # instead, run `docker compose stop updater`. See the Updates docs.
+  updater:
+    image: docker:28-cli
+    restart: unless-stopped
+    command: ["sh", "-c", "while :; do cp /repo/scripts/updater/updater.sh /tmp/updater.sh && sh /tmp/updater.sh; sleep 30; done"]
+    environment:
+      AUVYRA_COMPOSE_FILE: docker-compose.mysql.yml
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/repo
+      - updates:/updates
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Updates waiting to be installed, the updater's log, and the database backups it takes first.
+  updates:
+  uploads:
+  mysql-data:

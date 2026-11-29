@@ -1,0 +1,139 @@
+/*
+ * The seasonal theme. Everything here is decoration laid over the station's own design,
+ * switched by data attributes on the station wrapper, and none of it can be clicked.
+ */
+
+/* Falling snow */
+.season-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+}
+.season-snow span {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 4px rgb(160 190 230 / 0.9);
+  animation-name: season-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+@keyframes season-fall {
+  from {
+    transform: translate3d(0, -5vh, 0);
+  }
+  to {
+    transform: translate3d(var(--season-drift, 0), 105vh, 0);
+  }
+}
+
+/* Fairy lights under the header */
+.season-lights {
+  display: flex;
+  justify-content: center;
+  gap: 30px;
+  height: 16px;
+  overflow: hidden;
+  border-top: 2px solid color-mix(in srgb, var(--foreground) 28%, transparent);
+  pointer-events: none;
+}
+.season-lights span {
+  flex: none;
+  width: 8px;
+  height: 11px;
+  margin-top: 1px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: var(--bulb);
+  box-shadow: 0 2px 9px 1px var(--bulb);
+  animation: season-twinkle 2.4s ease-in-out infinite;
+}
+.season-lights span:nth-child(4n + 1) {
+  --bulb: #ef4444;
+}
+.season-lights span:nth-child(4n + 2) {
+  --bulb: #facc15;
+  animation-delay: -0.6s;
+}
+.season-lights span:nth-child(4n + 3) {
+  --bulb: #22c55e;
+  animation-delay: -1.2s;
+}
+.season-lights span:nth-child(4n) {
+  --bulb: #38bdf8;
+  animation-delay: -1.8s;
+}
+@keyframes season-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* A Santa hat on the logo */
+[data-season-hat] [data-brand] {
+  position: relative;
+}
+[data-season-hat] [data-brand]::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: -9px;
+  z-index: 1;
+  width: 24px;
+  height: 22px;
+  rotate: -18deg;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 44'%3E%3Cpath d='M7 31C9 15 20 5 34 6c5 .5 9 5 10 12l-7-3c-5 3-8 9-8 16z' fill='%23d42a3c'/%3E%3Cpath d='M30 9c5-1 9 2 12 8' fill='none' stroke='%23a51d2d' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='2' y='29' width='33' height='11' rx='5.5' fill='%23fff'/%3E%3Ccircle cx='43' cy='20' r='5' fill='%23fff'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
+}
+
+/* Snow settled along the top of every card */
+[data-season-cardsnow] :is([data-slot="card"], .site-card, .deck-host) {
+  background-image: radial-gradient(ellipse 60% 100% at 50% 0, rgb(255 255 255 / 0.95) 0 97%, transparent 100%);
+  background-size: 34px 6px;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  border-top-color: rgb(255 255 255 / 0.9);
+}
+
+/* The countdown and greeting */
+.season-banner {
+  background: color-mix(in srgb, var(--primary) 20%, var(--background));
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-snow {
+    display: none;
+  }
+  .season-lights span {
+    animation: none;
+  }
+}
+
+/* Decorations are for screens. */
+@media print {
+  .season-snow,
+  .season-lights {
+    display: none;
+  }
+}
+
+/* White snow cannot be seen on a light site, so it falls in a pale blue there. */
+[data-season-light] .season-snow span {
+  background: #8fb8e3;
+  box-shadow: none;
+}
+[data-season-light][data-season-cardsnow] :is([data-slot="card"], .site-card, .deck-host) {
+  background-image: radial-gradient(ellipse 60% 100% at 50% 0, #cfe2f6 0 97%, transparent 100%);
+  border-top-color: #cfe2f6;
+}

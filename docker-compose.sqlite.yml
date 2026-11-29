@@ -1,0 +1,62 @@
+# Runs Auvyra on SQLite, with no separate database server:
+#   docker compose -f docker-compose.sqlite.yml up -d --build
+# Run `node scripts/generate-env.mjs` first. See the SQLite Setup docs.
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${AUVYRA_PORT:-3000}:3000"
+    environment:
+      DATABASE_PROVIDER: sqlite
+      # On the volume, because everything else in this container is read-only.
+      DATABASE_URL: "file:/data/auvyra.sqlite"
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:?Run node scripts/generate-env.mjs}"
+      SETUP_TOKEN: "${SETUP_TOKEN:?Run node scripts/generate-env.mjs}"
+      APP_URL: "${APP_URL:-http://localhost:3000}"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      AUVYRA_SUPPORT_URL: "${AUVYRA_SUPPORT_URL:-https://auvyra.org/api/support}"
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+      UPDATES_DIR: /updates
+      AUVYRA_AUTO_UPDATES: "${AUVYRA_AUTO_UPDATES:-true}"
+      AUVYRA_CHANNEL: "${AUVYRA_CHANNEL:-}"
+      # For the public demo only. See the Demo Mode docs.
+      AUVYRA_MODE: "${AUVYRA_MODE:-normal}"
+      AUVYRA_DEMO_AZURACAST_URL: "${AUVYRA_DEMO_AZURACAST_URL:-}"
+      AUVYRA_DEMO_STATION: "${AUVYRA_DEMO_STATION:-}"
+      AUVYRA_DEMO_DISCORD_APP_ID: "${AUVYRA_DEMO_DISCORD_APP_ID:-}"
+      AUVYRA_DEMO_DISCORD_SECRET: "${AUVYRA_DEMO_DISCORD_SECRET:-}"
+      AZURACAST_ALLOW_PRIVATE_NETWORKS: "${AZURACAST_ALLOW_PRIVATE_NETWORKS:-false}"
+    volumes:
+      - data:/data
+      - updates:/updates
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Installs new versions of Auvyra when the dashboard asks (Dashboard, Updates). It can use Docker,
+  # so it's kept to that one job; the web container never gets Docker access. To update by hand
+  # instead, run `docker compose stop updater`. See the Updates docs.
+  updater:
+    image: docker:28-cli
+    restart: unless-stopped
+    command: ["sh", "-c", "while :; do cp /repo/scripts/updater/updater.sh /tmp/updater.sh && sh /tmp/updater.sh; sleep 30; done"]
+    environment:
+      AUVYRA_COMPOSE_FILE: docker-compose.sqlite.yml
+      AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/repo
+      - updates:/updates
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Updates waiting to be installed, the updater's log, and the database backups it takes first.
+  updates:
+  data:
