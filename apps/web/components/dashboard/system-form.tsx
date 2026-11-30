@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import { saveSystemSettingsAction } from "@/app/dashboard/site-actions";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 import type { FormResult } from "@/lib/forms";
-import { maintenanceStatus, RETENTION_DAYS, type SystemConfig } from "@/lib/system-config";
+import { maintenanceStatus, RETENTION_DAYS, STORAGE_LIMITS_GB, type SystemConfig } from "@/lib/system-config";
 import { Field } from "./ui";
 
 const subscribeNever = () => () => undefined;
@@ -140,6 +140,41 @@ export function SystemForm({ initial }: { initial: SystemConfig }) {
             </Select>
           </Field>
           <p className="text-xs text-muted">Older readings are deleted automatically.</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Listening on this website</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <Toggle
+            label="Pass a plain http stream through this website, so it plays"
+            checked={values.streaming.passThrough}
+            onChange={(passThrough) => update("streaming", { passThrough })}
+          />
+          <p className="text-xs text-muted">
+            Browsers won&apos;t play an http stream on an https website. When this is on and your AzuraCast stream is http, listeners get it through
+            this website instead. It only happens when it&apos;s needed, but each of those listeners then uses this server&apos;s bandwidth as well as
+            AzuraCast&apos;s, and AzuraCast counts them all as coming from here. Giving AzuraCast its own https address is better when you can.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Media Library</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <Field label="Space for uploads" hint="Pictures uploaded or imported stop being accepted once the Media Library holds this much.">
+            <Select value={values.storage.mediaLimitGb} onChange={(event) => update("storage", { mediaLimitGb: Number(event.target.value) })}>
+              {STORAGE_LIMITS_GB.map((size) => (
+                <option key={size} value={size}>
+                  {size === 0 ? "No limit" : `${size} GB`}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </CardContent>
       </Card>
 

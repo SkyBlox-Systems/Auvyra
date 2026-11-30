@@ -1,0 +1,40 @@
+# HTTPS for Auvyra, with nothing else to set up. Caddy answers on ports 80 and 443 for your domain,
+# gets a certificate from Let's Encrypt by itself, renews it, and passes visitors on to Auvyra.
+#
+# It goes alongside your database's Compose file. Add these to .env, then run `docker compose up -d`
+# (the installer does all of this for you when you give it a domain):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml   (or your engine's file instead of the first)
+#   AUVYRA_DOMAIN=radio.example.com
+#   APP_URL=https://radio.example.com
+#   TRUST_PROXY=true
+#   AUVYRA_PORT=127.0.0.1:3000   (so Auvyra itself is only reachable through Caddy)
+#
+# The domain must already point at this server, and ports 80 and 443 must be open to the internet:
+# Let's Encrypt checks both before it issues the certificate. See the HTTPS docs.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      AUVYRA_DOMAIN: "${AUVYRA_DOMAIN:?Set AUVYRA_DOMAIN in .env to your station's domain, such as radio.example.com}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates. Keep this volume: Let's Encrypt limits how often a domain can get a new one.
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  caddy-data:
+  caddy-config:

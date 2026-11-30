@@ -5,6 +5,7 @@ import { Heart, Search } from "lucide-react";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { likeTrackAction } from "@/app/(station)/listener-actions";
 import type { LikeState } from "@/lib/listener-features";
+import { useT } from "./i18n";
 import { usePlayer } from "./player-provider";
 import { ShareButton } from "./share-button";
 
@@ -20,6 +21,7 @@ const SERVICES = [
 export function LikeButton({ track, className }: { track: string; className?: string }) {
   const [state, setState] = useState<LikeState | null>(null);
   const [pending, startTransition] = useTransition();
+  const t = useT();
 
   useEffect(() => {
     let current = true;
@@ -49,7 +51,7 @@ export function LikeButton({ track, className }: { track: string; className?: st
       size="sm"
       disabled={pending || state.liked}
       aria-pressed={state.liked}
-      aria-label={state.liked ? `You like this track, ${state.count} likes` : `Like this track, ${state.count} likes`}
+      aria-label={state.liked ? t("You like this track, {count} likes", { count: state.count }) : t("Like this track, {count} likes", { count: state.count })}
       onClick={() =>
         startTransition(async () => {
           const liked = await likeTrackAction();
@@ -84,11 +86,12 @@ const searchQuery = (artist: string, title: string) => encodeURIComponent(`${art
 /** The same search links, small enough for a row in a list of tracks. */
 export function FindSong({ artist, title }: { artist: string; title: string }) {
   const { features } = usePlayer();
+  const t = useT();
   if (!features.trackLinks) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={`Find ${title}`} title={`Find ${title}`}>
+        <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={t("Find {title}", { title })} title={t("Find {title}", { title })}>
           <Search aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -103,12 +106,13 @@ export function FindSong({ artist, title }: { artist: string; title: string }) {
  */
 export function SongMenu({ artist, title, spotify, picture = false, className, children }: { artist: string; title: string; spotify?: string; picture?: boolean; className?: string; children: ReactNode }) {
   const { features } = usePlayer();
+  const t = useT();
   if (!features.trackLinks || !title) return <div className={className}>{children}</div>;
-  const action = "Find on Spotify, Apple Music or YouTube";
+  const action = t("Find on Spotify, Apple Music or YouTube");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={picture ? `${title}${artist ? ` by ${artist}` : ""}. ${action}` : undefined} title={action} className={cn("cursor-pointer text-left", className)}>
+        <button type="button" aria-label={picture ? `${artist ? t("{title} by {artist}", { title, artist }) : title}. ${action}` : undefined} title={action} className={cn("cursor-pointer text-left", className)}>
           {children}
           {!picture && <span className="sr-only">. {action}</span>}
         </button>
@@ -121,6 +125,7 @@ export function SongMenu({ artist, title, spotify, picture = false, className, c
 /** What a listener can do with the track on air. Each one is a feature a station can turn off. */
 export function TrackActions() {
   const { view, features } = usePlayer();
+  const t = useT();
   const song = view?.state === "ok" ? view.song : null;
   if (!song) return null;
 
@@ -131,13 +136,13 @@ export function TrackActions() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="sm" className="h-10 px-3">
-              <Search aria-hidden="true" /> Find this song
+              <Search aria-hidden="true" /> {t("Find this song")}
             </Button>
           </DropdownMenuTrigger>
           <ServiceLinks query={searchQuery(song.artist, song.title)} spotify={song.spotify} />
         </DropdownMenu>
       )}
-      {features.shareTrack && <ShareButton title={`${song.title}${song.artist ? ` by ${song.artist}` : ""}`} />}
+      {features.shareTrack && <ShareButton title={song.artist ? t("{title} by {artist}", { title: song.title, artist: song.artist }) : song.title} />}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { sanitizeRichText } from "@/lib/sanitize";
 import { BrandIcon } from "./brand-icon";
 import { PostCards, RailSection } from "./sections";
 import { ShareButton } from "./share-button";
+import { getI18n, getT } from "@/lib/i18n/server";
 
 interface Readable {
   title: string;
@@ -55,7 +56,8 @@ interface Neighbour {
   title: string;
 }
 
-function ShareLinks({ title, url }: { title: string; url: string }) {
+async function ShareLinks({ title, url }: { title: string; url: string }) {
+  const t = await getT();
   const text = encodeURIComponent(title);
   const link = encodeURIComponent(url);
   const networks = [
@@ -64,19 +66,20 @@ function ShareLinks({ title, url }: { title: string; url: string }) {
     { platform: "whatsapp", label: "WhatsApp", href: `https://wa.me/?text=${text}%20${link}` },
   ];
   return networks.map((network) => (
-    <a key={network.platform} href={network.href} target="_blank" rel="noopener noreferrer" aria-label={`Share on ${network.label}`} className="grid size-8 place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-foreground">
+    <a key={network.platform} href={network.href} target="_blank" rel="noopener noreferrer" aria-label={t("Share on {network}", { network: network.label })} className="grid size-8 place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-foreground">
       <BrandIcon platform={network.platform} className="size-4" />
     </a>
   ));
 }
 
-export function ContentArticle({ item, timezone, author, back, related = [], shareUrl, newer, older, children }: ArticleProps) {
+export async function ContentArticle({ item, timezone, author, back, related = [], shareUrl, newer, older, children }: ArticleProps) {
+  const { t, language } = await getI18n();
   return (
     <>
       <article className="animate-rise-in mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
         {back && (
           <Link href={back.href} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-foreground">
-            <ArrowLeft className="size-4" aria-hidden="true" /> {back.label}
+            <ArrowLeft className="size-4" aria-hidden="true" /> {t(back.label)}
           </Link>
         )}
         {item.category && (
@@ -90,8 +93,8 @@ export function ContentArticle({ item, timezone, author, back, related = [], sha
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-y border-border py-2">
             <p className="text-sm text-muted">
               {author && `${author} · `}
-              <time dateTime={item.publishedAt.toISOString()}>{formatDate(item.publishedAt, timezone)}</time>
-              {` · ${readingMinutes(item.body)} min read`}
+              <time dateTime={item.publishedAt.toISOString()}>{formatDate(item.publishedAt, timezone, language)}</time>
+              {` · ${t("{minutes} min read", { minutes: readingMinutes(item.body) })}`}
             </p>
             <div className="flex items-center gap-0.5">
               {shareUrl && <ShareLinks title={item.title} url={shareUrl} />}
@@ -112,11 +115,11 @@ export function ContentArticle({ item, timezone, author, back, related = [], sha
           </div>
         )}
         {(newer || older) && (
-          <nav aria-label="More posts" className="mt-8 grid gap-3 sm:grid-cols-2">
+          <nav aria-label={t("More posts")} className="mt-8 grid gap-3 sm:grid-cols-2">
             {older && (
               <Link href={older.href} className="site-card group grid gap-0.5 rounded-lg border border-border bg-surface p-3 transition-colors hover:border-primary/60">
                 <span className="flex items-center gap-1 text-xs text-muted">
-                  <ArrowLeft className="size-3.5" aria-hidden="true" /> Previous
+                  <ArrowLeft className="size-3.5" aria-hidden="true" /> {t("Previous")}
                 </span>
                 <span className="truncate text-sm font-medium transition-colors group-hover:text-secondary">{older.title}</span>
               </Link>
@@ -124,7 +127,7 @@ export function ContentArticle({ item, timezone, author, back, related = [], sha
             {newer && (
               <Link href={newer.href} className="site-card group grid gap-0.5 rounded-lg border border-border bg-surface p-3 text-right transition-colors hover:border-primary/60 sm:col-start-2">
                 <span className="flex items-center justify-end gap-1 text-xs text-muted">
-                  Next <ArrowRight className="size-3.5" aria-hidden="true" />
+                  {t("Next")} <ArrowRight className="size-3.5" aria-hidden="true" />
                 </span>
                 <span className="truncate text-sm font-medium transition-colors group-hover:text-secondary">{newer.title}</span>
               </Link>
@@ -135,7 +138,7 @@ export function ContentArticle({ item, timezone, author, back, related = [], sha
       {children && <div className="mx-auto max-w-3xl px-4 pb-10 sm:px-8">{children}</div>}
       {related.length > 0 && (
         <div className="mx-auto site-width px-4 pb-10 sm:px-8">
-          <RailSection title="Keep reading" icon={Sparkles}>
+          <RailSection title={t("Keep reading")} icon={Sparkles}>
             <PostCards posts={related} timezone={timezone} />
           </RailSection>
         </div>

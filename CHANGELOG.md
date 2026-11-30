@@ -4,6 +4,29 @@ What changed in each version of Auvyra, newest first. Versions follow [semantic 
 
 To update, see [Updates](https://docs.auvyra.org/dashboard/updates) in the docs. Back up first.
 
+## 1.1.0
+
+### The station website
+
+- Your website in another language. Choose Spanish, French, German, Portuguese, Italian or Dutch in the Site Builder, under Features. Everything Auvyra writes changes, including dates and the messages listeners get, and your own words stay as you wrote them. The dashboard stays in English.
+- Listen again: recordings of your live shows, from AzuraCast, on a page of their own, on each show's page and in a podcast feed. It starts off. You choose which recordings are public under Listen Again in the dashboard.
+- An http stream now plays on an https website: when browsers would block it, Auvyra passes the stream through your website instead. You can turn this off in System Settings.
+
+### The dashboard
+
+- S3-compatible storage, under **Storage**: keep the Media Library's pictures in AWS S3, Cloudflare R2, Backblaze B2, MinIO or similar, and a copy of each backup there too. Pictures already on the server can be moved across.
+- Patch notes in the dashboard, under **What's New**, and a notice after an update saying what version Auvyra is now.
+- A limit on how much the Media Library holds, 5 GB to begin with, which an owner can change in System Settings. The Media Library shows how much is in use.
+- Auvyra Live for Mac, for Macs with Apple silicon, alongside the Windows app. Go Live links to both.
+
+### Installing and updating
+
+- Ready-made images: `docker compose up -d` downloads Auvyra instead of building it on your server, so installing and updating take a minute or two. Updates from the dashboard download the new image too.
+- A one-line installer for Linux servers: `curl -fsSL https://auvyra.org/install.sh | sudo sh`. It checks the server, installs Docker and Compose v2 if they're missing, sets everything up and starts Auvyra.
+- HTTPS built in: give the installer a domain, or turn on the HTTPS add-on, and Caddy gets and renews a certificate by itself.
+- Auvyra checks the server meets its minimum of 2 GB of memory, 2 CPU cores and a 20 GB disk, when it's installed and each time it starts, and says what's short if it doesn't.
+- Troubleshooting covers servers without Compose v2, and a build that runs out of memory.
+
 ## 1.0.0
 
 The first public version.

@@ -5,6 +5,7 @@ import { Button } from "@auvyra/ui";
 import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { PlayerView } from "@/lib/azuracast";
+import { useT } from "@/components/station/i18n";
 
 /**
  * The station's player inside Discord. It connects to Discord, signs the listener in so their
@@ -33,6 +34,7 @@ export function DiscordActivity({
   /** The station's own address, whose pictures Discord reaches through the "/" mapping. */
   siteOrigin: string;
 }) {
+  const t = useT();
   const sdk = useRef<DiscordSDK | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [view, setView] = useState<PlayerView>(initial);
@@ -137,7 +139,9 @@ export function DiscordActivity({
     if (!url || !inDiscord) return url ?? null;
     try {
       const parsed = new URL(url);
-      const streamHost = view.state === "ok" && view.streams[0] ? new URL(view.streams[0].url).host : null;
+      // A stream passed through the station has an address on the station itself, with no host of its own.
+      const first = view.state === "ok" ? view.streams[0]?.url : undefined;
+      const streamHost = first && !first.startsWith("/") ? new URL(first).host : null;
       if (parsed.origin === siteOrigin) return `${parsed.pathname}${parsed.search}`;
       if (parsed.host === streamHost) return `/stream${parsed.pathname}${parsed.search}`;
       return null;
@@ -162,9 +166,11 @@ export function DiscordActivity({
       setProblem("The stream isn't available right now.");
       return;
     }
-    // In Discord the stream goes through the "/stream" mapping; elsewhere it plays directly.
-    const target = new URL(stream);
-    const source = inDiscord ? attemptRemap({ url: target, mappings: [{ prefix: "/stream", target: target.host }] }).toString() : stream;
+    // In Discord a stream from AzuraCast goes through the "/stream" mapping; elsewhere it plays directly.
+    // One passed through the station is already on it, so the "/" mapping covers it as it is.
+    const onStation = stream.startsWith("/");
+    const target = onStation ? null : new URL(stream);
+    const source = inDiscord && target ? attemptRemap({ url: target, mappings: [{ prefix: "/stream", target: target.host }] }).toString() : stream;
     element.src = source;
     setProblem(null);
     element
@@ -184,25 +190,25 @@ export function DiscordActivity({
         )}
         <div>
           <p className="text-sm text-muted">{stationName}</p>
-          {view.state === "ok" && view.live.isLive && <p className="font-semibold text-secondary">Live: {view.live.host?.name || view.live.streamerName}</p>}
+          {view.state === "ok" && view.live.isLive && <p className="font-semibold text-secondary">{t("Live: {name}", { name: view.live.host?.name || view.live.streamerName })}</p>}
           <h1 className="mt-1 text-2xl font-semibold">{song?.title || stationName}</h1>
           {song?.artist && <p className="text-muted">{song.artist}</p>}
         </div>
-        <Button size="lg" onClick={toggle} aria-label={playing ? `Stop ${stationName}` : `Listen to ${stationName}`}>
+        <Button size="lg" onClick={toggle} aria-label={playing ? t("Stop {station}", { station: stationName }) : t("Listen to {station}", { station: stationName })}>
           {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-          {playing ? "Stop" : "Listen"}
+          {playing ? t("Stop") : t("Listen")}
         </Button>
         {problem && (
           <p role="status" className="text-sm text-danger">
-            {problem}
+            {t(problem)}
           </p>
         )}
         <p className="text-xs text-muted">
           {presence === "on"
-            ? "Your Discord profile shows what you're listening to."
+            ? t("Your Discord profile shows what you're listening to.")
             : presence === "connecting"
-              ? "Connecting to Discord…"
-              : `Listening here won't show on your Discord profile.${presenceWhy ? ` ${presenceWhy}` : ""}`}
+              ? t("Connecting to Discord…")
+              : `${t("Listening here won't show on your Discord profile.")}${presenceWhy ? ` ${t(presenceWhy)}` : ""}`}
         </p>
         <audio ref={audio} onPause={() => setPlaying(false)} onPlaying={() => setPlaying(true)} />
       </div>

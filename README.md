@@ -51,16 +51,16 @@ Auvyra is a free, open-source, self-hosted website and management platform for r
 
 ## Quick start with Docker
 
-You need Docker with Compose v2 and Node.js 22.19 or newer.
+You need a server with at least 2 GB of memory, 2 CPU cores and a 20 GB disk, with Docker and Compose v2, and Node.js 22.19 or newer.
 
 ```bash
 git clone https://github.com/SkyBlox-Systems/Auvyra auvyra
 cd auvyra
 node scripts/generate-env.mjs
-docker compose up -d --build
+docker compose up -d
 ```
 
-Open <http://localhost:3000/setup> and enter the `SETUP_TOKEN` from your `.env` file. Your station website is then live at <http://localhost:3000/>. To use another database, name its Compose file, such as `docker compose -f docker-compose.postgres.yml up -d --build`. There is one each for PostgreSQL, MySQL, MariaDB and SQLite.
+Open <http://localhost:3000/setup> and enter the `SETUP_TOKEN` from your `.env` file. Your station website is then live at <http://localhost:3000/>. To use another database, name its Compose file, such as `docker compose -f docker-compose.postgres.yml up -d`. There is one each for PostgreSQL, MySQL, MariaDB and SQLite.
 
 ## Local development
 

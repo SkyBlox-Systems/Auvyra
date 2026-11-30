@@ -9,8 +9,12 @@ import { getCurrentListener } from "@/lib/listener-session";
 import { getPublicSite } from "@/lib/public-site";
 import { listFavorites, type Favorite, type FavoriteType } from "@/lib/services/accounts";
 import { isEmailReady } from "@/lib/services/email";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Your account", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Your account"), robots: { index: false } };
+}
 
 const GROUPS: { type: FavoriteType; title: string; icon: LucideIcon; empty: string }[] = [
   { type: "track", title: "Tracks you liked", icon: Music, empty: "Like a track while it plays, and it is saved here." },
@@ -41,6 +45,7 @@ function FavoriteRow({ favorite, remindable }: { favorite: Favorite; remindable:
 }
 
 export default async function AccountPage() {
+  const t = await getT();
   const { db, station, config } = await getPublicSite();
   if (!config.features.accounts) notFound();
   const listener = await getCurrentListener();
@@ -49,7 +54,7 @@ export default async function AccountPage() {
 
   return (
     <>
-      <PageHero eyebrow={station.name} title={`Hello, ${listener.name}`} description={`Signed in as ${listener.email}.`} />
+      <PageHero eyebrow={station.name} title={t("Hello, {name}", { name: listener.name })} description={t("Signed in as {email}.", { email: listener.email })} />
       <PageBody className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="site-stack min-w-0 content-start">
           {GROUPS.map(({ type, title, icon, empty }) => {
@@ -82,7 +87,7 @@ export default async function AccountPage() {
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="secondary">
                 <a href="/api/account/export" download>
-                  <Download aria-hidden="true" /> Download my data
+                  <Download aria-hidden="true" /> {t("Download my data")}
                 </a>
               </Button>
               <SignOutButton />

@@ -1,0 +1,7 @@
+# Caddy's settings for docker-compose.https.yml. AUVYRA_DOMAIN comes from .env.
+{$AUVYRA_DOMAIN} {
+	reverse_proxy web:3000 {
+		# Passes the live stream and live updates on as they arrive, instead of in chunks.
+		flush_interval -1
+	}
+}

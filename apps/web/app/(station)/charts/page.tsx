@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PageBlocks } from "@/components/station/blocks";
 import { ArtistList, EmptyNote, PageBody, PageHero, PlayedTrackList, TopTrackList } from "@/components/station/sections";
 import { getPublicSite, pageMetadata, queryText, sitePage, type SearchParams } from "@/lib/public-site";
+import { getT } from "@/lib/i18n/server";
 
 export const generateMetadata = pageMetadata("charts", "Top Tracks");
 
@@ -31,6 +32,7 @@ function Tab({ href, active, children }: { href: string; active: boolean; childr
 }
 
 export default async function ChartsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const t = await getT();
   const { station, config } = await getPublicSite();
   if (!config.features.likes) notFound();
   const settings = sitePage(config, "charts");
@@ -49,18 +51,18 @@ export default async function ChartsPage({ searchParams }: { searchParams: Promi
       <PageHero eyebrow={station.name} title={settings.title || "Top tracks"} description={settings.description || "The songs our listeners love most."} />
       <PageBlocks blocks={settings.blocks} place="above" />
       <PageBody>
-        <nav aria-label="Charts" className="mb-3 flex flex-wrap gap-2">
+        <nav aria-label={t("Charts")} className="mb-3 flex flex-wrap gap-2">
           {(Object.keys(VIEWS) as View[]).map((key) => (
             <Tab key={key} href={href({ view: key })} active={key === view}>
-              {VIEWS[key]}
+              {t(VIEWS[key])}
             </Tab>
           ))}
         </nav>
         {view !== "liked" && (
-          <nav aria-label="Period" className="mb-5 flex flex-wrap gap-2">
+          <nav aria-label={t("Period")} className="mb-5 flex flex-wrap gap-2">
             {(Object.keys(PERIODS) as Period[]).map((key) => (
               <Tab key={key} href={href({ period: key })} active={key === period}>
-                {PERIODS[key]}
+                {t(PERIODS[key])}
               </Tab>
             ))}
           </nav>

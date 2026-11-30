@@ -12,6 +12,9 @@ import { can } from "@/lib/auth/permissions";
 import { KOFI_PAGE, kofiShown } from "@/lib/services/kofi";
 import { publicMoveStatus } from "@/lib/services/updates";
 import { isSetupComplete } from "@/lib/setup";
+import { dismissWhatsNewAction } from "@/app/dashboard/whats-new-actions";
+import { ActionButton } from "@/components/dashboard/action-button";
+import { unseenUpdate } from "@/lib/services/whats-new";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false } };
 
@@ -23,6 +26,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const move = can(user.role, "system.manage") ? await publicMoveStatus(db).catch(() => "not-needed" as const) : "not-needed";
   const announcements = showingNow(await loadAnnouncements(db, station.id).catch(() => []), "team");
   const support = (await kofiShown(db)) ? KOFI_PAGE : null;
+  const updatedTo = await unseenUpdate(db, user).catch(() => null);
   return (
     <DashboardShell
       user={{ name: user.name, email: user.email, role: user.role }}
@@ -55,6 +59,19 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           )}
         </p>
       ))}
+      {updatedTo && (
+        <div data-whats-new className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm">
+          <p>
+            Auvyra was updated to {updatedTo}.{" "}
+            <Link href={`/dashboard/whats-new#v${updatedTo}`} className="font-medium underline underline-offset-2">
+              See what&apos;s new
+            </Link>
+          </p>
+          <ActionButton action={dismissWhatsNewAction} variant="ghost">
+            Dismiss
+          </ActionButton>
+        </div>
+      )}
       {unfinished && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/10 p-4">
           <p className="text-sm">Setup is not finished yet.</p>

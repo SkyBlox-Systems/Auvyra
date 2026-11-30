@@ -2,6 +2,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 import type { z } from "zod";
 import { AzuraCastError } from "./errors";
 import {
+  broadcastListSchema,
   nowPlayingSchema,
   playlistSchema,
   queueItemSchema,
@@ -12,6 +13,7 @@ import {
   listenerSchema,
   liveSetupSchema,
   streamerSchema,
+  type Broadcast,
   type LiveSetup,
   type Streamer,
   type AzuraListener,
@@ -78,6 +80,54 @@ export async function guardedPost(url: string, body: unknown, options: UrlGuardO
     // undici wraps connection failures, including those raised by the guarded lookup.
     const cause = (error as { cause?: unknown }).cause;
     throw cause instanceof AzuraCastError ? cause : error;
+  }
+}
+
+export interface GuardedStream {
+  status: number;
+  contentType: string;
+  body: ReadableStream<Uint8Array>;
+}
+
+/**
+ * Opens a live stream from the station's AzuraCast, to pass on to a listener. Each redirect is checked
+ * like the first address. `connectTimeoutMs` only covers getting an answer: once it's playing, the
+ * stream runs until `signal` stops it, which is when the listener goes.
+ */
+export async function guardedStream(url: string, options: UrlGuardOptions & { signal: AbortSignal; connectTimeoutMs?: number }): Promise<GuardedStream> {
+  let target = parseTargetUrl(url, options);
+  const control = new AbortController();
+  const stop = () => control.abort(options.signal.reason);
+  if (options.signal.aborted) stop();
+  options.signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(() => control.abort(new AzuraCastError("timeout", "The stream didn't answer in time.")), options.connectTimeoutMs ?? 10_000);
+  try {
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      let response: Awaited<ReturnType<typeof undiciFetch>>;
+      try {
+        response = await undiciFetch(target.href, {
+          // No Icy-MetaData: the song titles come from AzuraCast's API, so the audio stays plain.
+          headers: { "User-Agent": "Auvyra", Accept: "audio/*, */*" },
+          redirect: "manual",
+          signal: control.signal,
+          dispatcher: dispatcherFor(options.allowPrivateNetworks === true),
+        });
+      } catch (error) {
+        const cause = (error as { cause?: unknown }).cause;
+        throw cause instanceof AzuraCastError ? cause : error;
+      }
+      const location = response.headers.get("location");
+      if (response.status >= 300 && response.status < 400 && location) {
+        await response.body?.cancel().catch(() => undefined);
+        target = parseTargetUrl(new URL(location, target).href, options);
+        continue;
+      }
+      if (!response.body) throw new AzuraCastError("bad_response", "The stream sent nothing.");
+      return { status: response.status, contentType: response.headers.get("content-type") ?? "", body: response.body as ReadableStream<Uint8Array> };
+    }
+    throw new AzuraCastError("blocked_url", "The stream redirected too many times.");
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -275,6 +325,75 @@ export class AzuraCastClient {
 
   async deleteStreamer(station: number | string, streamerId: number): Promise<void> {
     await this.request(`/api/station/${encodeURIComponent(station)}/streamer/${streamerId}`, "DELETE");
+  }
+
+  /** The station's live broadcasts, newest first: at most `count`. Needs a key that may manage streamers. */
+  async listBroadcasts(station: number | string, count = 200): Promise<Broadcast[]> {
+    return this.get(`/api/station/${encodeURIComponent(station)}/streamers/broadcasts?per_page=${count}&page=1`, broadcastListSchema);
+  }
+
+  /**
+   * A broadcast's recording, as a stream to pass on. `range` is a listener's Range header, so they can
+   * skip through it. Redirects follow the same rules as every other request, so the key can't leak.
+   */
+  async openRecording(
+    station: number | string,
+    streamerId: number,
+    broadcastId: number,
+    options: { range?: string | null; signal: AbortSignal },
+  ): Promise<{ status: number; contentType: string; contentLength: string | null; contentRange: string | null; acceptRanges: string | null; body: ReadableStream<Uint8Array> }> {
+    let url = new URL(
+      `${this.baseUrl.pathname.replace(/\/$/, "")}/api/station/${encodeURIComponent(station)}/streamer/${streamerId}/broadcast/${broadcastId}/download`,
+      this.baseUrl,
+    );
+    const control = new AbortController();
+    const stop = () => control.abort(options.signal.reason);
+    if (options.signal.aborted) stop();
+    options.signal.addEventListener("abort", stop, { once: true });
+    const timer = setTimeout(() => control.abort(new AzuraCastError("timeout", "AzuraCast took too long to answer.")), Math.max(this.timeoutMs, 15_000));
+    try {
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+        let response: Awaited<ReturnType<typeof undiciFetch>>;
+        try {
+          response = await undiciFetch(url, {
+            dispatcher: this.dispatcher,
+            redirect: "manual",
+            signal: control.signal,
+            headers: {
+              "User-Agent": "Auvyra",
+              ...(options.range && /^bytes=\d*-\d*$/.test(options.range) ? { Range: options.range } : {}),
+              ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}`, "X-API-Key": this.apiKey } : {}),
+            },
+          });
+        } catch (error) {
+          throw toNetworkError(error);
+        }
+        const location = response.headers.get("location");
+        if (response.status >= 300 && response.status < 400 && location) {
+          await response.body?.cancel();
+          url = this.nextHop(url, location);
+          continue;
+        }
+        if (response.status !== 200 && response.status !== 206) {
+          await response.body?.cancel().catch(() => undefined);
+          if (response.status === 401 || response.status === 403) throw new AzuraCastError("unauthorized", "AzuraCast rejected the API key.", response.status);
+          if (response.status === 404) throw new AzuraCastError("not_found", "AzuraCast could not find that recording.", 404);
+          throw new AzuraCastError("server_error", `AzuraCast responded with HTTP ${response.status}.`, response.status);
+        }
+        if (!response.body) throw new AzuraCastError("bad_response", "AzuraCast sent an empty recording.");
+        return {
+          status: response.status,
+          contentType: response.headers.get("content-type") ?? "",
+          contentLength: response.headers.get("content-length"),
+          contentRange: response.headers.get("content-range"),
+          acceptRanges: response.headers.get("accept-ranges"),
+          body: response.body as ReadableStream<Uint8Array>,
+        };
+      }
+      throw new AzuraCastError("bad_response", "AzuraCast redirected too many times.");
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**

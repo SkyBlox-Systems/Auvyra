@@ -12,7 +12,7 @@ import { Field } from "./ui";
 const megabytes = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** Nightly backups: when they run, how many are kept, and the files themselves. */
-export function BackupsCard({ initial, files, timezone, lastError }: { initial: BackupSettings; files: { name: string; bytes: number; made: string }[]; timezone: string; lastError: string }) {
+export function BackupsCard({ initial, files, timezone, lastError, offsite }: { initial: BackupSettings; files: { name: string; bytes: number; made: string }[]; timezone: string; lastError: string; offsite: { on: boolean; at: string; error: string } }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [result, setResult] = useState<FormResult | null>(null);
@@ -59,6 +59,7 @@ export function BackupsCard({ initial, files, timezone, lastError }: { initial: 
             </Field>
           </div>
           {lastError && <p className="text-sm text-danger">Last night&apos;s backup failed: {lastError}</p>}
+          {offsite.on && (offsite.error ? <p className="text-sm text-danger">The last copy to S3 storage failed: {offsite.error}</p> : <p className="text-sm text-muted">Each backup is also copied to S3 storage{offsite.at ? `, most recently ${offsite.at}` : ""}. Change it under Storage.</p>)}
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" size="sm" disabled={pending}>
               {pending ? "Saving…" : "Save backup settings"}

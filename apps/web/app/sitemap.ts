@@ -33,6 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const hidden = hiddenPagePaths(config);
     return [
       ...STATIC_PATHS.filter((path) => !hidden.has(path)).map((path) => ({ url: url(path) })),
+      ...(config.features.listenAgain && !hidden.has("/listen-again") ? [{ url: url("/listen-again") }] : []),
       ...dated("/news", news.items),
       ...dated("/articles", articles.items as unknown as typeof news.items),
       ...dated("", pages.items as unknown as typeof news.items),

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { DiscordActivity } from "@/components/station/discord-activity";
-import { getPlayerView, type PlayerView } from "@/lib/azuracast";
+import { I18nProvider } from "@/components/station/i18n";
+import { MESSAGES } from "@/lib/i18n/messages";
+import { getBrowserPlayerView } from "@/lib/stream-pass-through";
 import { getDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { loadDiscordActivity } from "@/lib/services/discord-activity";
@@ -24,6 +26,12 @@ export default async function DiscordActivityPage({ searchParams }: { searchPara
     );
   }
   const config = await loadSiteConfig(db, station.id);
-  const initial = await getPlayerView(station.id, config.showListenerCount).catch((): PlayerView => ({ state: "unavailable" }));
-  return <DiscordActivity applicationId={settings.applicationId} stationName={station.name} logoUrl={station.branding.logoUrl ? new URL(station.branding.logoUrl, getEnv().APP_URL).href : null} initial={initial} inDiscord={inDiscord} siteOrigin={new URL(getEnv().APP_URL).origin} />;
+  const initial = await getBrowserPlayerView(station.id, config.showListenerCount);
+  return (
+    <div lang={config.language}>
+      <I18nProvider language={config.language} messages={MESSAGES[config.language]}>
+        <DiscordActivity applicationId={settings.applicationId} stationName={station.name} logoUrl={station.branding.logoUrl ? new URL(station.branding.logoUrl, getEnv().APP_URL).href : null} initial={initial} inDiscord={inDiscord} siteOrigin={new URL(getEnv().APP_URL).origin} />
+      </I18nProvider>
+    </div>
+  );
 }

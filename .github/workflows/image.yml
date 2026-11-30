@@ -1,0 +1,78 @@
+name: Image
+
+# Builds the ready-made Docker image of each release, so stations download Auvyra instead of building
+# it: ghcr.io/skyblox-systems/auvyra:<version>, :<major>.<minor> and :latest, for x86 and Arm servers.
+# It runs when a release is published in the public repository, or by hand for a release that's
+# already out. The Compose files name the image of their own version, so a station only ever runs
+# the image that matches its code.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The release to build, such as 1.1.0 (its tag is v1.1.0)"
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.event.release.tag_name || inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    # Only the public repository publishes images. Its private copy has the same file.
+    if: github.repository == 'SkyBlox-Systems/Auvyra'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Work out the version
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || format('v{0}', inputs.version) }}
+        run: |
+          version="${TAG#v}"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Not a release version: $TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "minor=${version%.*}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.version.outputs.tag }}
+
+      - name: Check the code is that version
+        run: |
+          actual=$(node -p "require('./apps/web/package.json').version")
+          [ "$actual" = "${{ steps.version.outputs.version }}" ] || { echo "apps/web/package.json says $actual, not ${{ steps.version.outputs.version }}"; exit 1; }
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/skyblox-systems/auvyra:${{ steps.version.outputs.version }}
+            ghcr.io/skyblox-systems/auvyra:${{ steps.version.outputs.minor }}
+            ghcr.io/skyblox-systems/auvyra:latest
+          labels: |
+            org.opencontainers.image.title=Auvyra
+            org.opencontainers.image.description=The website and dashboard for AzuraCast radio stations.
+            org.opencontainers.image.source=https://github.com/SkyBlox-Systems/Auvyra
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.licenses=LicenseRef-Auvyra
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

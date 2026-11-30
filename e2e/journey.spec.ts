@@ -1176,6 +1176,35 @@ test.describe("system settings", () => {
     await page.goto("/dashboard/system");
     await expect(await settledMain()).toContainText("Started the update to the change c0ffee1");
   });
+
+  test("shows the patch notes for the installed version", async () => {
+    await page.goto("/dashboard/whats-new");
+    const main = await settledMain();
+    await expect(main.getByRole("heading", { name: "What's New" })).toBeVisible();
+    await expect(main).toContainText("Installed");
+    await expect(main).toContainText("The first public version.");
+    // From CHANGELOG.md, sections and all.
+    await expect(main.getByRole("heading", { name: "The dashboard" }).first()).toBeVisible();
+  });
+
+  test("checks S3 storage before using it, and keeps the secret to itself", async () => {
+    await page.goto("/dashboard/storage");
+    const main = await settledMain();
+    await main.getByLabel("The Media Library's pictures").check();
+    await main.getByRole("button", { name: "Save" }).click();
+    await expect(main.getByRole("alert")).toContainText("Fill in the endpoint, bucket, access key and secret");
+    await main.getByLabel("Endpoint").fill("http://169.254.169.254");
+    await main.getByLabel("Bucket", { exact: true }).fill("station-bucket");
+    await main.getByLabel("Access key").fill("key-id");
+    await main.getByLabel("Secret").fill("a-secret-that-must-not-come-back");
+    await main.getByRole("button", { name: "Test connection" }).click();
+    await expect(main.getByRole("alert")).toContainText("isn't allowed");
+    await main.getByRole("button", { name: "Save" }).click();
+    await expect(main.getByRole("alert")).toContainText("Not saved");
+    await page.reload();
+    expect(await page.content()).not.toContain("a-secret-that-must-not-come-back");
+    await expect((await settledMain()).getByLabel("Endpoint")).toHaveValue("");
+  });
 });
 
 test.describe("phone layout", () => {  test("nothing scrolls sideways", async ({ browser }) => {
@@ -1642,6 +1671,93 @@ test.describe("listener features", () => {
     await expect(page.getByRole("img", { name: "Average listeners by day and hour" })).toBeVisible();
   });
 
+  test("publishes recordings of live shows to Listen again, and hides one on request", async () => {
+    // Off to begin with: recordings may be private, so nothing is public until the station says so.
+    expect((await page.request.get("/listen-again")).status()).toBe(404);
+    expect((await page.request.get("/api/public/recordings/101")).status()).toBe(404);
+
+    // Staff see what AzuraCast recorded: the finished show, not the one still on air or the unrecorded one.
+    await page.goto("/dashboard/listen-again");
+    const recordings = (await settledMain()).getByRole("list", { name: "Recordings" });
+    await expect(recordings.getByRole("listitem")).toHaveCount(1);
+    // The DJ Mock account was linked to Ana Reyes earlier, so the recording is named after her.
+    await expect(recordings).toContainText("Live with Ana Reyes");
+    await expect(page.locator("main")).toContainText("Listen again is off");
+
+    await page.goto("/builder");
+    await tool("Features").click();
+    await page.getByLabel("Listen again: recordings of live shows").check();
+    await publish();
+
+    await page.goto("/listen-again");
+    await expect(page.locator("main")).toContainText("Live with Ana Reyes");
+    await expect(page.getByLabel(/^Play Live with Ana Reyes/)).toBeVisible();
+    // The audio comes through this website, with AzuraCast's key kept back, and can be skipped through.
+    const whole = await page.request.get("/api/public/recordings/101");
+    expect(whole.status()).toBe(200);
+    expect(whole.headers()["content-type"]).toBe("audio/mpeg");
+    expect(whole.headers()["accept-ranges"]).toBe("bytes");
+    expect((await whole.body()).subarray(0, 3).toString()).toBe("ID3");
+    const part = await page.request.get("/api/public/recordings/101", { headers: { Range: "bytes=10-19" } });
+    expect(part.status()).toBe(206);
+    expect(part.headers()["content-range"]).toMatch(/^bytes 10-19\/\d+$/);
+    expect((await part.body()).length).toBe(10);
+    // Only recordings listed on the page can be played.
+    expect((await page.request.get("/api/public/recordings/102")).status()).toBe(404);
+    expect((await page.request.get("/api/public/recordings/not-a-number")).status()).toBe(404);
+    // And podcast apps can follow it.
+    const feed = await (await page.request.get("/listen-again/feed.xml")).text();
+    expect(feed).toContain("<itunes:duration>1:00:00</itunes:duration>");
+    expect(feed).toMatch(/<enclosure url="[^"]+\/api\/public\/recordings\/101" length="\d+" type="audio\/mpeg" \/>/);
+    expect(feed).not.toContain("good-key");
+
+    // Hidden, it's gone from the page, the feed and the audio route.
+    await page.goto("/dashboard/listen-again");
+    await page.getByRole("button", { name: "Hide from listeners" }).click();
+    await expect(page.getByRole("button", { name: "Show to listeners" })).toBeVisible();
+    await page.goto("/listen-again");
+    await expect(page.locator("main")).toContainText("There are no recordings yet");
+    expect((await page.request.get("/api/public/recordings/101")).status()).toBe(404);
+    expect(await (await page.request.get("/listen-again/feed.xml")).text()).not.toContain("/api/public/recordings/101");
+    await page.goto("/dashboard/listen-again");
+    await page.getByRole("button", { name: "Show to listeners" }).click();
+    await expect(page.getByRole("button", { name: "Hide from listeners" })).toBeVisible();
+  });
+
+  test("shows the website in another language, and keeps the station's own words as they are", async () => {
+    await page.goto("/builder");
+    await tool("Features").click();
+    await page.getByLabel("Website language").selectOption("es");
+    await publish();
+
+    await page.goto("/");
+    await expect(page.locator("[data-site]")).toHaveAttribute("lang", "es");
+    await expect(page.getByRole("link", { name: "Escuchar en directo" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ir al contenido" })).toBeAttached();
+    // The menu Auvyra starts with is translated. The station's own content isn't.
+    await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Programación" })).toBeVisible();
+    await page.goto("/schedule");
+    await expect(page.locator("main")).toContainText(/lun|mar|mié|jue|vie|sáb|dom/);
+    await page.goto("/shoutouts");
+    await page.getByLabel("Tu nombre").fill("Kit");
+    await page.getByLabel("Tu dedicatoria").fill("Saludos desde el puerto");
+    await page.getByRole("button", { name: "Enviar dedicatoria" }).click();
+    // The service's English answer comes back in Spanish.
+    await expect(page.getByText(/dedicatoria|equipo/).last()).toBeVisible();
+    await expect(page.locator("main")).not.toContainText("Thanks. Your shoutout is on its way to the team.");
+
+    // The dashboard stays in English.
+    await page.goto("/dashboard");
+    await expect(page.locator("main")).not.toContainText("Escuchar en directo");
+
+    await page.goto("/builder");
+    await tool("Features").click();
+    await page.getByLabel("Website language").selectOption("en");
+    await publish();
+    await page.goto("/");
+    await expect(page.locator("[data-site]")).toHaveAttribute("lang", "en");
+  });
+
   test("lists podcasts, and shows lyrics and the album", async () => {
     await page.goto("/podcasts");
     await page.getByRole("link", { name: /Harbor Tales/ }).click();
@@ -1864,7 +1980,7 @@ test.describe("site builder", () => {
     await settings().getByLabel("Count down to").fill("2031-01-01T12:00");
     await settings().getByRole("button", { name: "More options" }).click();
     await settings().getByLabel("Show on").selectOption("desktop");
-    await expect(canvas().getByText("mins", { exact: true })).toBeVisible();
+    await expect(canvas().getByText("Mins", { exact: true })).toBeVisible();
 
     await page.getByLabel("Search designs").fill("button banner");
     await expect(page.getByText("Nothing matched that.")).toBeVisible();
@@ -3131,7 +3247,7 @@ test.describe("going live from the desktop app", () => {
     await expect(page.getByRole("region", { name: "Mixer" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Media Library" })).toHaveCount(0);
     // A web browser can show the desk and rehearse on it, but only the app can broadcast.
-    await expect(page.getByText("going live needs the Auvyra Live app for Windows")).toBeVisible();
+    await expect(page.getByText("going live needs the Auvyra Live app for Windows or Mac")).toBeVisible();
     await expect(page.getByRole("button", { name: "Go live" })).toBeDisabled();
     expect((await page.request.get("/desk")).headers()["permissions-policy"]).toContain("microphone=(self)");
     expect((await page.request.get("/dashboard")).headers()["permissions-policy"]).toContain("microphone=()");

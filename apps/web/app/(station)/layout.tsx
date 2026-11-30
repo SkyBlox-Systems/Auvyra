@@ -11,8 +11,12 @@ import { PlayerBar } from "@/components/station/player-controls";
 import { PlayerProvider } from "@/components/station/player-provider";
 import { CookieNotice, SiteMotion, SitePopup } from "@/components/station/site-extras";
 import { StationFooter, StationHeader } from "@/components/station/station-chrome";
+import { I18nProvider } from "@/components/station/i18n";
+import { translator, type Translate } from "@/lib/i18n/languages";
+import { MESSAGES } from "@/lib/i18n/messages";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getPlayerView, type PlayerView } from "@/lib/azuracast";
+import { forBrowser } from "@/lib/stream-pass-through";
 import { loadAnnouncements, showingNow } from "@/lib/announcements";
 import { brandingStyle, contrastRatio, resolveTheme } from "@/lib/branding";
 import { getEnv } from "@/lib/env";
@@ -46,14 +50,14 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/** "today at 14:00", or "on Nov 5, 2026 at 14:00", in the station's own time. */
-function whenText(iso: string, timeZone: string, now = new Date()): string {
+/** "today at 14:00", or "on Nov 5, 2026 at 14:00", in the station's own time and language. */
+function whenText(iso: string, timeZone: string, t: Translate = translator({}), locale = "en", now = new Date()): string {
   const date = new Date(iso);
-  const time = formatTime(date, timeZone);
-  return formatDate(date, timeZone) === formatDate(now, timeZone) ? `today at ${time}` : `on ${formatDate(date, timeZone)} at ${time}`;
+  const time = formatTime(date, timeZone, locale);
+  return formatDate(date, timeZone, locale) === formatDate(now, timeZone, locale) ? t("today at {time}", { time }) : t("on {date} at {time}", { date: formatDate(date, timeZone, locale), time });
 }
 
-function Maintenance({ name, logoUrl, message, back }: { name: string; logoUrl: string | null; message: string; back: string | null }) {
+function Maintenance({ name, logoUrl, message, back, t }: { name: string; logoUrl: string | null; message: string; back: string | null; t: Translate }) {
   return (
     <div className="grid min-h-dvh place-items-center p-6 pb-28 text-center">
       {/* A closed site is not worth listing, whatever the search settings say. */}
@@ -62,8 +66,8 @@ function Maintenance({ name, logoUrl, message, back }: { name: string; logoUrl: 
         {/* eslint-disable-next-line @next/next/no-img-element -- the station's own logo, from any address */}
         {logoUrl && <img src={logoUrl} alt="" className="mx-auto mb-6 max-h-20 w-auto" />}
         <h1 className="font-display text-4xl font-semibold tracking-tight">{name}</h1>
-        <p className="mx-auto mt-3 max-w-md text-lg text-muted">{message || "We are making some improvements and will be back soon."}</p>
-        {back && <p className="mt-4 text-sm font-medium text-secondary">Back {back}.</p>}
+        <p className="mx-auto mt-3 max-w-md text-lg text-muted">{message || t("We are making some improvements and will be back soon.")}</p>
+        {back && <p className="mt-4 text-sm font-medium text-secondary">{t("Back {when}.", { when: back })}</p>}
       </main>
     </div>
   );
@@ -79,28 +83,33 @@ export default async function StationLayout({ children }: { children: ReactNode 
   const lightSite = contrastRatio(background, "#000000") > contrastRatio(background, "#ffffff");
   const maintenance = maintenanceStatus(system.maintenance);
   const staff = maintenance === "on" || maintenance === "scheduled" ? await getCurrentUser() : null;
+  const messages = MESSAGES[config.language];
+  const t = translator(messages);
 
   // Signed-in staff still see the site, so they can check their work before reopening.
   if (maintenance === "on" && !staff) {
-    const live = system.maintenance.keepPlayer ? await getPlayerView(station.id, config.showListenerCount).catch((): PlayerView => ({ state: "unavailable" })) : null;
+    const live = system.maintenance.keepPlayer ? forBrowser(await getPlayerView(station.id, config.showListenerCount).catch((): PlayerView => ({ state: "unavailable" })), system.streaming.passThrough) : null;
     const page = (
       <Maintenance
         name={station.name}
         logoUrl={station.branding.logoUrl}
         message={system.maintenance.message}
-        back={system.maintenance.endsAt ? whenText(system.maintenance.endsAt, station.timezone) : null}
+        back={system.maintenance.endsAt ? whenText(system.maintenance.endsAt, station.timezone, t, config.language) : null}
+        t={t}
       />
     );
     return (
-      <div style={style} data-site className="group/station relative isolate min-h-dvh bg-background font-sans text-foreground">
-        {live?.state === "ok" ? (
-          <PlayerProvider initial={live} stationName={station.name} features={config.features} bars={{ style: config.design.barStyle, color: config.design.barColor }}>
-            {page}
-            <PlayerBar compact={config.design.playerBar === "compact"} />
-          </PlayerProvider>
-        ) : (
-          page
-        )}
+      <div style={style} lang={config.language} data-site className="group/station relative isolate min-h-dvh bg-background font-sans text-foreground">
+        <I18nProvider language={config.language} messages={messages}>
+          {live?.state === "ok" ? (
+            <PlayerProvider initial={live} stationName={station.name} features={config.features} bars={{ style: config.design.barStyle, color: config.design.barColor }}>
+              {page}
+              <PlayerBar compact={config.design.playerBar === "compact"} />
+            </PlayerProvider>
+          ) : (
+            page
+          )}
+        </I18nProvider>
       </div>
     );
   }
@@ -112,7 +121,7 @@ export default async function StationLayout({ children }: { children: ReactNode 
         : `Maintenance mode starts ${whenText(system.maintenance.startsAt, station.timezone)}.`
       : null;
 
-  const player = await getPlayerView(station.id, config.showListenerCount).catch((): PlayerView => ({ state: "unavailable" }));
+  const player = forBrowser(await getPlayerView(station.id, config.showListenerCount).catch((): PlayerView => ({ state: "unavailable" })), system.streaming.passThrough);
   const { announcement, design } = config;
   const listener = config.features.accounts ? await getCurrentListener() : null;
   const account = listener ? { name: listener.name } : null;
@@ -120,6 +129,7 @@ export default async function StationLayout({ children }: { children: ReactNode 
   return (
     <div
       style={style}
+      lang={config.language}
       data-site
       data-buttons={design.buttons}
       data-cards={design.cards}
@@ -141,78 +151,80 @@ export default async function StationLayout({ children }: { children: ReactNode 
       )}
       {config.customCss && <style dangerouslySetInnerHTML={{ __html: config.customCss }} />}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">
-        Skip to content
+        {t("Skip to content")}
       </a>
-      <AccountProvider account={account}>
-        <PlayerProvider initial={player} stationName={station.name} features={config.features} bars={{ style: design.barStyle, color: design.barColor }}>
-          {isDemo() && <DemoBanner />}
-          {staffBanner && (
-            <p role="status" className="border-b border-warning/40 bg-warning/15 px-4 py-2 text-center text-sm font-medium text-foreground">
-              {staffBanner}{" "}
-              <Link href="/dashboard/system" className="underline underline-offset-2">
-                Change this
-              </Link>
-            </p>
-          )}
-          {announcement.enabled && announcement.text && (
-            <p className="bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground">
-              {announcement.href ? (
-                <Link href={announcement.href} className="underline-offset-2 hover:underline">
-                  {announcement.text}
+      <I18nProvider language={config.language} messages={messages}>
+        <AccountProvider account={account}>
+          <PlayerProvider initial={player} stationName={station.name} features={config.features} bars={{ style: design.barStyle, color: design.barColor }}>
+            {isDemo() && <DemoBanner />}
+            {staffBanner && (
+              <p role="status" className="border-b border-warning/40 bg-warning/15 px-4 py-2 text-center text-sm font-medium text-foreground">
+                {staffBanner}{" "}
+                <Link href="/dashboard/system" className="underline underline-offset-2">
+                  Change this
                 </Link>
-              ) : (
-                announcement.text
-              )}
-            </p>
-          )}
-          {showingNow(announcements, "visitors").map((item) => (
-            <p key={item.id} data-announcement className="border-b border-border bg-elevated px-4 py-2 text-center text-sm font-medium text-foreground">
-              {item.href ? (
-                <Link href={item.href} className="underline-offset-2 hover:underline">
-                  {item.text}
-                </Link>
-              ) : (
-                item.text
-              )}
-            </p>
-          ))}
-          {season && <SeasonBanner season={season} timezone={station.timezone} />}
-          <StationHeader
-            name={station.name}
-            logoUrl={station.branding.logoUrl}
-            navigation={navigation}
-            showListenButton={config.showListenButton}
-            showRequestButton={config.showRequestButton && config.features.requests}
-            centered={config.headerStyle === "centered"}
-            sticky={config.stickyHeader}
-            logoSize={design.logoSize}
-            searchable={config.features.search && design.headerSearch}
-            ticker={design.ticker}
-            socialLinks={design.headerSocials ? station.socialLinks : []}
-            accounts={config.features.accounts}
-          />
-          {season?.decorations.lights && <Lights />}
-          <main id="main" className="flex-1">
-            {children}
-          </main>
-          <StationFooter
-            name={station.name}
-            text={config.footerText}
-            navigation={config.footerShowMenu ? navigation : []}
-            extraLinks={config.footerLinks}
-            socialLinks={station.socialLinks}
-            showPoweredBy={config.showPoweredBy}
-            copyright={config.footerCopyright}
-            contact={config.contactInfo}
-            newsletter={config.features.newsletter}
-          />
-          <PlayerBar compact={design.playerBar === "compact"} />
-        </PlayerProvider>
-      </AccountProvider>
-      {season?.snow.enabled && <Snow amount={season.snow.amount} />}
-      {design.motion && <SiteMotion />}
-      {config.cookieNotice.enabled && !preview && <CookieNotice notice={config.cookieNotice} />}
-      {config.popup.enabled && config.popup.heading && !preview && <SitePopup popup={config.popup} />}
+              </p>
+            )}
+            {announcement.enabled && announcement.text && (
+              <p className="bg-primary px-4 py-2 text-center text-sm font-medium text-primary-foreground">
+                {announcement.href ? (
+                  <Link href={announcement.href} className="underline-offset-2 hover:underline">
+                    {announcement.text}
+                  </Link>
+                ) : (
+                  announcement.text
+                )}
+              </p>
+            )}
+            {showingNow(announcements, "visitors").map((item) => (
+              <p key={item.id} data-announcement className="border-b border-border bg-elevated px-4 py-2 text-center text-sm font-medium text-foreground">
+                {item.href ? (
+                  <Link href={item.href} className="underline-offset-2 hover:underline">
+                    {item.text}
+                  </Link>
+                ) : (
+                  item.text
+                )}
+              </p>
+            ))}
+            {season && <SeasonBanner season={season} timezone={station.timezone} />}
+            <StationHeader
+              name={station.name}
+              logoUrl={station.branding.logoUrl}
+              navigation={navigation}
+              showListenButton={config.showListenButton}
+              showRequestButton={config.showRequestButton && config.features.requests}
+              centered={config.headerStyle === "centered"}
+              sticky={config.stickyHeader}
+              logoSize={design.logoSize}
+              searchable={config.features.search && design.headerSearch}
+              ticker={design.ticker}
+              socialLinks={design.headerSocials ? station.socialLinks : []}
+              accounts={config.features.accounts}
+            />
+            {season?.decorations.lights && <Lights />}
+            <main id="main" className="flex-1">
+              {children}
+            </main>
+            <StationFooter
+              name={station.name}
+              text={config.footerText}
+              navigation={config.footerShowMenu ? navigation : []}
+              extraLinks={config.footerLinks}
+              socialLinks={station.socialLinks}
+              showPoweredBy={config.showPoweredBy}
+              copyright={config.footerCopyright}
+              contact={config.contactInfo}
+              newsletter={config.features.newsletter}
+            />
+            <PlayerBar compact={design.playerBar === "compact"} />
+          </PlayerProvider>
+        </AccountProvider>
+        {season?.snow.enabled && <Snow amount={season.snow.amount} />}
+        {design.motion && <SiteMotion />}
+        {config.cookieNotice.enabled && !preview && <CookieNotice notice={config.cookieNotice} />}
+        {config.popup.enabled && config.popup.heading && !preview && <SitePopup popup={config.popup} />}
+      </I18nProvider>
       {preview ? <BuilderBridge /> : <AnalyticsScripts analytics={system.analytics} />}
     </div>
   );

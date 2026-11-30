@@ -13,6 +13,7 @@ import { formatDate, formatTime } from "@/lib/format";
 import { getCurrentListener } from "@/lib/listener-session";
 import { getPublicSite } from "@/lib/public-site";
 import { isFavorite } from "@/lib/services/accounts";
+import { getI18n } from "@/lib/i18n/server";
 
 const LOOK_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -34,6 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function PublicPresenterPage({ params }: Props) {
+  const { t, language } = await getI18n();
   const presenter = await loadPresenter((await params).slug);
   const { db, station, config } = await getPublicSite();
   const listener = config.features.accounts ? await getCurrentListener() : null;
@@ -66,7 +68,7 @@ export default async function PublicPresenterPage({ params }: Props) {
           )}
           <div className="min-w-0">
             <Link href="/presenters" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-foreground">
-              <ArrowLeft className="size-4" aria-hidden="true" /> All presenters
+              <ArrowLeft className="size-4" aria-hidden="true" /> {t("All presenters")}
             </Link>
             <h1 className="font-display text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{presenter.name}</h1>
             {config.features.accounts && (
@@ -93,7 +95,7 @@ export default async function PublicPresenterPage({ params }: Props) {
       <PageBody className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
           <RailSection title="About" icon={UserRound}>
-            {presenter.bio ? <p className="whitespace-pre-line text-muted">{presenter.bio}</p> : <EmptyNote>More about {presenter.name} soon.</EmptyNote>}
+            {presenter.bio ? <p className="whitespace-pre-line text-muted">{presenter.bio}</p> : <EmptyNote>{t("More about {name} soon.", { name: presenter.name })}</EmptyNote>}
           </RailSection>
         </div>
         {shows.length > 0 && (
@@ -109,7 +111,7 @@ export default async function PublicPresenterPage({ params }: Props) {
                       </Link>
                     </p>
                     <p className="text-xs text-muted tabular-nums">
-                      {next ? `Next: ${formatDate(next, station.timezone)}, ${formatTime(next, station.timezone)}` : "No upcoming dates"}
+                      {next ? t("Next: {date}, {time}", { date: formatDate(next, station.timezone, language), time: formatTime(next, station.timezone, language) }) : t("No upcoming dates")}
                       {next && <LocalTime iso={next.toISOString()} timezone={station.timezone} />}
                     </p>
                   </li>

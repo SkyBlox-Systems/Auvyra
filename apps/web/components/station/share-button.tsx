@@ -3,6 +3,7 @@
 import { Button } from "@auvyra/ui";
 import { Check, Share2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
+import { useT } from "./i18n";
 
 const neverChanges = () => () => undefined;
 
@@ -18,6 +19,7 @@ export function useCanCopy(): boolean {
 export function ShareButton({ title }: { title: string }) {
   const canCopy = useCanCopy();
   const [copied, setCopied] = useState(false);
+  const t = useT();
   if (!canCopy) return null;
 
   async function share() {
@@ -37,7 +39,7 @@ export function ShareButton({ title }: { title: string }) {
   return (
     <Button type="button" variant="ghost" size="sm" className="h-10 px-3" onClick={() => void share()}>
       {copied ? <Check aria-hidden="true" /> : <Share2 aria-hidden="true" />}
-      {copied ? "Link copied" : "Share"}
+      {copied ? t("Link copied") : t("Share")}
     </Button>
   );
 }

@@ -8,12 +8,14 @@ import { RequestRow } from "@/components/station/request-button";
 import { EmptyNote, PageBody, PageHero, RailSection } from "@/components/station/sections";
 import { getSongCatalog, searchCatalog } from "@/lib/listener-features";
 import { getPublicSite, pageMetadata, queryText, sitePage, type SearchParams } from "@/lib/public-site";
+import { getT } from "@/lib/i18n/server";
 
 export const generateMetadata = pageMetadata("requests", "Song Requests");
 
 const PER_PAGE = 30;
 
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const t = await getT();
   const { station, config } = await getPublicSite();
   if (!config.features.requests) notFound();
   const settings = sitePage(config, "requests");
@@ -30,9 +32,9 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       <PageHero eyebrow={station.name} title={settings.title || "Request a song"} description={settings.description || "Pick a track and we will queue it up."}>
         {catalog.state === "ok" && (
           <form action="/requests" className="mt-5 flex max-w-xl gap-2">
-            <Input name="q" type="search" defaultValue={query} placeholder="Search by song, artist or album" aria-label="Search songs" className="bg-surface/80" />
+            <Input name="q" type="search" defaultValue={query} placeholder={t("Search by song, artist or album")} aria-label={t("Search songs")} className="bg-surface/80" />
             <Button type="submit">
-              <Search aria-hidden="true" /> Search
+              <Search aria-hidden="true" /> {t("Search")}
             </Button>
           </form>
         )}
@@ -43,7 +45,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
           {catalog.state === "closed" ? (
             <EmptyNote>Requests are closed right now. Check back soon.</EmptyNote>
           ) : matches.length === 0 ? (
-            <EmptyNote>{query ? `Nothing matched "${query}".` : "No songs are available to request right now."}</EmptyNote>
+            <EmptyNote>{query ? t("Nothing matched “{query}”.", { query }) : t("No songs are available to request right now.")}</EmptyNote>
           ) : (
             <>
               <p className="mb-3 text-sm text-muted tabular-nums">

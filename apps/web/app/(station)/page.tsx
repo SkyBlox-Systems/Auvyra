@@ -14,6 +14,7 @@ import { getSongCatalog } from "@/lib/listener-features";
 import { getOnAir, getPublicSite, toPost } from "@/lib/public-site";
 import { loadApplicationsConfig } from "@/lib/services/applications";
 import { blockName, HOMEPAGE_SECTIONS, isWithinDates, sectionColumn, type HomepageSection, type HomepageSectionId, type SectionColumn, type WidgetKind } from "@/lib/site-config";
+import { getT } from "@/lib/i18n/server";
 
 const POSTS_PER_SECTION = 7;
 const FEATURED_SLIDES = 5;
@@ -32,6 +33,7 @@ const WIDGET_SECTIONS: Partial<Record<HomepageSectionId, WidgetKind>> = {
 };
 
 export default async function StationHomePage() {
+  const t = await getT();
   const { db, station, config, preview } = await getPublicSite();
   const stationId = station.id;
   const { features } = config;
@@ -54,7 +56,7 @@ export default async function StationHomePage() {
   const newsPosts = (news?.items ?? []).map((item) => toPost("/news", item));
   const articlePosts = (articles?.items ?? []).map((item) => toPost("/articles", item));
   const slides = [...newsPosts, ...articlePosts]
-    .flatMap((post) => (post.imageUrl ? [{ id: post.id, href: post.href, title: post.title, imageUrl: post.imageUrl, label: post.category ?? "Featured", date: post.publishedAt }] : []))
+    .flatMap((post) => (post.imageUrl ? [{ id: post.id, href: post.href, title: post.title, imageUrl: post.imageUrl, label: post.category ?? t("Featured"), date: post.publishedAt }] : []))
     .toSorted((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
     .slice(0, FEATURED_SLIDES);
   // The next two shows are already in the on-air row.
@@ -112,9 +114,9 @@ export default async function StationHomePage() {
       catalog.songs.length > 0 && (
         <RailSection title={titled("requests", "Request a song")} icon={Disc3} href="/requests" linkLabel="Browse all">
           <form action="/requests" className="flex gap-2">
-            <Input name="q" type="search" placeholder="Song or artist" aria-label="Search songs to request" />
+            <Input name="q" type="search" placeholder={t("Song or artist")} aria-label={t("Search songs to request")} />
             <Button type="submit" variant="secondary">
-              Search
+              {t("Search")}
             </Button>
           </form>
         </RailSection>
@@ -179,11 +181,11 @@ export default async function StationHomePage() {
     ...(about || applications.open.length > 0 || station.socialLinks.length > 0
       ? [
           <Card key="welcome" className="p-5 text-center">
-            <h2 className="font-display text-sm font-semibold tracking-[0.12em] uppercase">New to {station.name}?</h2>
+            <h2 className="font-display text-sm font-semibold tracking-[0.12em] uppercase">{t("New to {station}?", { station: station.name })}</h2>
             {about && <p className="mt-2 text-sm text-muted">{about}</p>}
             {applications.open.length > 0 && (
               <Button asChild variant="secondary" className="mt-4 w-full">
-                <Link href="/apply">Apply now</Link>
+                <Link href="/apply">{t("Apply now")}</Link>
               </Button>
             )}
             {station.socialLinks.length > 0 && (

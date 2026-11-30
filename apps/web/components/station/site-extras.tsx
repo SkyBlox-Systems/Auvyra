@@ -4,6 +4,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SiteConfig } from "@/lib/site-config";
+import { useT } from "@/components/station/i18n";
 
 const COOKIE_KEY = "auvyra.cookies-accepted";
 const POPUP_KEY = "auvyra.popup-seen";
@@ -25,6 +26,7 @@ function seen(storage: () => Storage, key: string): boolean {
 }
 
 export function CookieNotice({ notice }: { notice: SiteConfig["cookieNotice"] }) {
+  const t = useT();
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -34,13 +36,13 @@ export function CookieNotice({ notice }: { notice: SiteConfig["cookieNotice"] })
 
   if (!show) return null;
   return (
-    <div role="region" aria-label="Cookie notice" className="fixed inset-x-0 bottom-[4.5rem] z-50 border-t border-border-strong bg-surface p-3">
+    <div role="region" aria-label={t("Cookie notice")} className="fixed inset-x-0 bottom-[4.5rem] z-50 border-t border-border-strong bg-surface p-3">
       <div className="site-width mx-auto flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="min-w-0 flex-1 basis-64">
           {notice.text}{" "}
           {notice.href && (
             <Link href={notice.href} className="underline underline-offset-2">
-              Learn more
+              {t("Learn more")}
             </Link>
           )}
         </p>
@@ -52,7 +54,7 @@ export function CookieNotice({ notice }: { notice: SiteConfig["cookieNotice"] })
             setShow(false);
           }}
         >
-          Got it
+          {t("Got it")}
         </Button>
       </div>
     </div>

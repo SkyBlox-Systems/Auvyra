@@ -8,6 +8,7 @@ import { PageBody } from "@/components/station/sections";
 import { loadEvent } from "@/lib/events";
 import { formatDate, formatTime } from "@/lib/format";
 import { getPublicSite } from "@/lib/public-site";
+import { getI18n } from "@/lib/i18n/server";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function EventPage({ params }: Props) {
+  const { t, language } = await getI18n();
   const { slug } = await params;
   const { data } = await loadEvent(slug);
   const { station } = await getPublicSite();
@@ -56,8 +58,8 @@ export default async function EventPage({ params }: Props) {
           <p className="flex items-start gap-2 text-sm">
             <Clock3 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <span>
-              {formatDate(starts, station.timezone)}, {formatTime(starts, station.timezone)}
-              {ends && ` to ${formatTime(ends, station.timezone)}`}
+              {formatDate(starts, station.timezone, language)}, {formatTime(starts, station.timezone, language)}
+              {ends && ` ${t("to {time}", { time: formatTime(ends, station.timezone, language) })}`}
             </span>
           </p>
           {data.location && (
@@ -69,13 +71,13 @@ export default async function EventPage({ params }: Props) {
           {data.ticketUrl && (
             <Button asChild>
               <a href={data.ticketUrl} rel="noopener noreferrer">
-                {data.ticketLabel || "Get tickets"} <ArrowUpRight aria-hidden="true" />
+                {data.ticketLabel || t("Get tickets")} <ArrowUpRight aria-hidden="true" />
               </a>
             </Button>
           )}
           <Button asChild variant="secondary">
             <a href={`/events/${slug}/calendar.ics`}>
-              <CalendarPlus aria-hidden="true" /> Add to calendar
+              <CalendarPlus aria-hidden="true" /> {t("Add to calendar")}
             </a>
           </Button>
         </Card>

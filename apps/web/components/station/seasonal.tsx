@@ -1,6 +1,7 @@
 import "./seasonal.css";
 import type { CSSProperties } from "react";
-import { countdownText, daysUntilChristmas, type SeasonalConfig } from "@/lib/seasonal";
+import { daysUntilChristmas, type SeasonalConfig } from "@/lib/seasonal";
+import { getT } from "@/lib/i18n/server";
 
 /** The same "random" number for the same flake every time, so the page renders identically on each request. */
 function scatter(index: number, salt: number): number {
@@ -45,7 +46,8 @@ export function Lights() {
 }
 
 /** The countdown and the owner's greeting share one strip, so the top of the page does not stack up. */
-export function SeasonBanner({ season, timezone, now = new Date() }: { season: SeasonalConfig; timezone: string; now?: Date }) {
+export async function SeasonBanner({ season, timezone, now = new Date() }: { season: SeasonalConfig; timezone: string; now?: Date }) {
+  const t = await getT();
   const days = season.countdown ? daysUntilChristmas(now, timezone) : null;
   const greeting = season.greeting.enabled ? season.greeting.text : "";
   if (days === null && !greeting) return null;
@@ -54,7 +56,7 @@ export function SeasonBanner({ season, timezone, now = new Date() }: { season: S
       {days !== null && (
         <span>
           <span aria-hidden="true">🎄 </span>
-          {countdownText(days)}
+          {days === 0 ? t("Merry Christmas!") : days === 1 ? t("It's Christmas Eve: 1 day until Christmas") : t("{days} days until Christmas", { days })}
         </span>
       )}
       {days !== null && greeting && <span aria-hidden="true" className="mx-2">·</span>}

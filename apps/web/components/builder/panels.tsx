@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, CornerDownRight, Plus, Trash2, TriangleAlert } from
 import type { ReactNode } from "react";
 import { Field } from "@/components/dashboard/ui";
 import { contrastRatio, CORNERS, FONT_FAMILIES, FONT_PRESETS, isLegibleOnBackground, resolveTheme, THEMES, type CornerKey, type FontFamilyKey, type FontPreset, type ThemeKey } from "@/lib/branding";
+import { LANGUAGES, type Language } from "@/lib/i18n/languages";
 import { FEATURES, type BuilderValues, type CustomTheme, type DesignSettings, type FeatureKey, type NavigationItem, type SiteConfig } from "@/lib/site-config";
 import { ImageField } from "./media-picker";
 
@@ -371,6 +372,17 @@ export function TopBandPanel({ values, set }: PanelProps) {
 export function FeaturesPanel({ values, set, embedCode }: PanelProps & { embedCode: string }) {
   return (
     <>
+      <Group title="Language" hint="The language visitors see your website in. Your own words, such as news and show names, stay as you wrote them.">
+        <Field label="Website language">
+          <Select value={values.language} onChange={(event) => set("language", event.target.value as Language)}>
+            {(Object.keys(LANGUAGES) as Language[]).map((code) => (
+              <option key={code} value={code}>
+                {LANGUAGES[code]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </Group>
       <Group title="Listener features" hint="Turn off anything your station does not want.">
         {(Object.keys(FEATURES) as FeatureKey[]).map((key) => (
           <Toggle key={key} label={FEATURES[key]} checked={values.features[key]} onChange={(on) => set("features", { ...values.features, [key]: on })} />

@@ -7,6 +7,7 @@ import { sendChatAction } from "@/app/(station)/listener-actions";
 import { formatRelative } from "@/lib/format";
 import type { ChatMessage } from "@/lib/services/chat";
 import { useAccount } from "./account-context";
+import { useLanguage, useT } from "@/components/station/i18n";
 
 const POLL_MS = 4000;
 const MESSAGE_LENGTH = 280;
@@ -61,6 +62,8 @@ export function useChatFeed() {
 }
 
 export function ChatLog({ messages, actions, empty }: { messages: ChatMessage[] | null; actions?: (message: ChatMessage) => React.ReactNode; empty: string }) {
+  const t = useT();
+  const language = useLanguage();
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
 
@@ -76,7 +79,7 @@ export function ChatLog({ messages, actions, empty }: { messages: ChatMessage[] 
       ref={log}
       role="log"
       aria-live="polite"
-      aria-label="Chat messages"
+      aria-label={t("Chat messages")}
       onScroll={(event) => {
         const element = event.currentTarget;
         pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
@@ -84,7 +87,7 @@ export function ChatLog({ messages, actions, empty }: { messages: ChatMessage[] 
       className="max-h-80 min-h-40 overflow-y-auto p-3"
     >
       {messages === null ? (
-        <p className="text-sm text-muted">Loading the chat…</p>
+        <p className="text-sm text-muted">{t("Loading the chat…")}</p>
       ) : messages.length === 0 ? (
         <p className="text-sm text-muted">{empty}</p>
       ) : (
@@ -93,8 +96,8 @@ export function ChatLog({ messages, actions, empty }: { messages: ChatMessage[] 
             <li key={message.id} className="text-sm">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="font-medium wrap-anywhere">{message.name}</span>
-                {message.staff && <Badge variant="primary">Presenter</Badge>}
-                <span className="text-xs text-muted">{formatRelative(new Date(message.createdAt))}</span>
+                {message.staff && <Badge variant="primary">{t("Presenter")}</Badge>}
+                <span className="text-xs text-muted">{formatRelative(new Date(message.createdAt), undefined, language)}</span>
               </p>
               <p className="mt-0.5 wrap-anywhere whitespace-pre-line text-muted">{message.message}</p>
               {actions?.(message)}
@@ -108,6 +111,7 @@ export function ChatLog({ messages, actions, empty }: { messages: ChatMessage[] 
 
 /** Live chat for listeners. Messages are plain text, kept for a day, and the team can hide or mute anyone. */
 export function LiveChat() {
+  const t = useT();
   const account = useAccount();
   const { messages, refresh } = useChatFeed();
   const [name, setName] = useState(account?.name ?? "");
@@ -127,7 +131,7 @@ export function LiveChat() {
     startTransition(async () => {
       const result = await sendChatAction({ name, message: text, website });
       if (!result.ok) {
-        setError(result.fields ? Object.values(result.fields)[0] ?? "Check your message." : (result.message ?? "That did not send."));
+        setError(result.fields ? Object.values(result.fields)[0] ?? t("Check your message.") : (result.message ?? t("That did not send.")));
         return;
       }
       setError(null);
@@ -139,12 +143,12 @@ export function LiveChat() {
 
   return (
     <div className="site-card overflow-hidden rounded-lg border border-border bg-surface">
-      <ChatLog messages={messages} empty="No messages yet. Say hello!" />
+      <ChatLog messages={messages} empty={t("No messages yet. Say hello!")} />
       <form onSubmit={send} className="grid gap-2 border-t border-border p-3">
-        {!account && <Input aria-label="Your name" placeholder="Your name" required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />}
+        {!account && <Input aria-label={t("Your name")} placeholder={t("Your name")} required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />}
         <div className="flex gap-2">
-          <Input aria-label="Your message" placeholder="Say something…" required maxLength={MESSAGE_LENGTH} value={text} onChange={(event) => setText(event.target.value)} />
-          <Button type="submit" size="icon" disabled={pending} aria-label="Send message">
+          <Input aria-label={t("Your message")} placeholder={t("Say something…")} required maxLength={MESSAGE_LENGTH} value={text} onChange={(event) => setText(event.target.value)} />
+          <Button type="submit" size="icon" disabled={pending} aria-label={t("Send message")}>
             <Send aria-hidden="true" />
           </Button>
         </div>
@@ -157,7 +161,7 @@ export function LiveChat() {
         </div>
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
           <span role={error ? "alert" : undefined} className={error ? "text-danger" : undefined}>
-            {error ?? "Be kind. The team can remove messages."}
+            {error ?? t("Be kind. The team can remove messages.")}
           </span>
           <span className="tabular-nums">{MESSAGE_LENGTH - text.length}</span>
         </div>

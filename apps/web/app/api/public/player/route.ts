@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getPlayerView, type PlayerView } from "@/lib/azuracast";
+import type { PlayerView } from "@/lib/azuracast";
+import { getBrowserPlayerView } from "@/lib/stream-pass-through";
 import { getDb } from "@/lib/db";
 import { loadSiteConfig } from "@/lib/site-config";
 
@@ -13,7 +14,7 @@ export async function GET() {
     const { items } = await db.stations.list({ perPage: 1 });
     if (items[0]) {
       const config = await loadSiteConfig(db, items[0].id);
-      view = await getPlayerView(items[0].id, config.showListenerCount);
+      view = await getBrowserPlayerView(items[0].id, config.showListenerCount);
     }
   } catch {
     view = { state: "unavailable" };

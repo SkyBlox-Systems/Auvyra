@@ -17,7 +17,8 @@ import { sanitizeRichText } from "../sanitize";
 import { isSetupComplete, runSystemChecks, SETUP_COMPLETE_KEY, tokensMatch } from "../setup";
 import { addApplicationNote, deleteApplication, saveApplicationsConfig, setApplicationStatus, submitApplication } from "./applications";
 import { deleteContact, setContactStatus, submitContact } from "./contact";
-import { deleteMedia, detectImageType, MAX_UPLOAD_BYTES, readMedia, uploadMedia } from "./media";
+import { deleteMedia, detectImageType, MAX_UPLOAD_BYTES, mediaStorage, readMedia, uploadMedia } from "./media";
+import { saveSystemConfig, systemConfigSchema } from "../system-config";
 import { changeOwnPassword, createUser, deleteUser, resetUserPassword, setUserEnabled, setUserRole } from "./users";
 import { canEditContent, canReadContent, deleteContent, findStationContent, saveContent, type ContentInput } from "./content";
 import { deletePresenter, findLinkedPresenter, loadPresenterDashboard, saveOwnProfile, savePresenter, type PresenterInput } from "./presenters";
@@ -550,6 +551,26 @@ describe("media uploads", () => {
     huge.set(PNG);
     expect(await uploadMedia(editor, { name: "a.png", bytes: huge })).toMatchObject({ ok: false });
     expect(await uploadMedia(await context("viewer"), { name: "a.png", bytes: PNG })).toMatchObject({ ok: false });
+  });
+
+  it("stops accepting pictures once the Media Library holds as much as the station allows", async () => {
+    const writer = await context("writer");
+    const room = await mediaStorage(db, writer.stationId);
+    expect(room.limitBytes).toBe(5 * 1024 ** 3);
+    // Pretend the library is nearly full: just under the 1 GB the owner chose.
+    await saveSystemConfig(db, writer.stationId, systemConfigSchema.parse({ storage: { mediaLimitGb: 1 } }));
+    const filler = await db.mediaAssets.create({ stationId: writer.stationId, uploadedBy: writer.user.id, fileName: "big.png", storedName: "00000000-0000-4000-8000-000000000000.png", mimeType: "image/png", sizeBytes: 1024 ** 3 - room.usedBytes - 10 });
+    const refused = await uploadMedia(writer, { name: "a.png", bytes: PNG });
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("The Media Library is full") });
+    // No limit lets it in, and so does making room.
+    await saveSystemConfig(db, writer.stationId, systemConfigSchema.parse({ storage: { mediaLimitGb: 0 } }));
+    expect(await uploadMedia(writer, { name: "a.png", bytes: PNG })).toMatchObject({ ok: true });
+    await saveSystemConfig(db, writer.stationId, systemConfigSchema.parse({ storage: { mediaLimitGb: 1 } }));
+    await db.mediaAssets.delete(filler.id);
+    expect(await uploadMedia(writer, { name: "a.png", bytes: PNG })).toMatchObject({ ok: true });
+    // Only sizes offered in the dashboard can be saved.
+    expect(systemConfigSchema.safeParse({ storage: { mediaLimitGb: 3 } }).success).toBe(false);
+    await saveSystemConfig(db, writer.stationId, systemConfigSchema.parse({}));
   });
 
   it("limits deletion to the uploader and editors, within the station", async () => {

@@ -45,7 +45,7 @@ function Block({ block, timezone, href }: { block: DayBlock; timezone: string; h
 }
 
 /** A full grid on wide screens. Seven narrow columns are unreadable on a phone, so it becomes an agenda. */
-export function WeekSchedule({ days, timezone, canManage, slugs = {} }: { days: WeekDay[]; timezone: string; canManage: boolean; slugs?: Record<string, string> }) {
+export function WeekSchedule({ days, timezone, canManage, slugs = {}, emptyText = "Nothing scheduled." }: { days: WeekDay[]; timezone: string; canManage: boolean; slugs?: Record<string, string>; emptyText?: string }) {
   const href = (block: DayBlock) => {
     if (canManage) return `/dashboard/schedule/${block.showId}`;
     const slug = slugs[block.showId];
@@ -96,7 +96,7 @@ export function WeekSchedule({ days, timezone, canManage, slugs = {} }: { days: 
           <li key={day.date}>
             <h2 className={cn("font-sans text-sm font-medium", day.isToday && "text-secondary")}>{day.label}</h2>
             {day.blocks.length === 0 ? (
-              <p className="mt-1 text-sm text-muted">Nothing scheduled.</p>
+              <p className="mt-1 text-sm text-muted">{emptyText}</p>
             ) : (
               <ul className="mt-1.5 grid gap-1.5">
                 {day.blocks

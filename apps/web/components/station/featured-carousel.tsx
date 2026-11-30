@@ -3,6 +3,7 @@
 import { cn } from "@auvyra/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useT } from "@/components/station/i18n";
 
 const ADVANCE_MS = 7000;
 
@@ -15,6 +16,7 @@ export interface FeaturedSlide {
 }
 
 export function FeaturedCarousel({ slides }: { slides: FeaturedSlide[] }) {
+  const t = useT();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
   const slide = slides[active] ?? slides[0];
@@ -55,7 +57,7 @@ export function FeaturedCarousel({ slides }: { slides: FeaturedSlide[] }) {
             <button
               key={item.id}
               type="button"
-              aria-label={`Show story ${index + 1} of ${slides.length}`}
+              aria-label={t("Show story {number} of {total}", { number: index + 1, total: slides.length })}
               aria-current={index === active ? "true" : undefined}
               onClick={() => setActive(index)}
               className="group/dot grid h-6 w-7 place-items-center"

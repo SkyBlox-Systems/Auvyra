@@ -6,8 +6,10 @@ import { useState, useTransition } from "react";
 import { sendContactMessage } from "@/app/(station)/contact/actions";
 import { Field } from "@/components/dashboard/ui";
 import type { FormResult } from "@/lib/forms";
+import { useT } from "@/components/station/i18n";
 
 export function ContactForm() {
+  const t = useT();
   const [values, setValues] = useState({ name: "", email: "", subject: "", message: "", website: "" });
   const [result, setResult] = useState<FormResult | null>(null);
   const [pending, startTransition] = useTransition();
@@ -31,17 +33,17 @@ export function ContactForm() {
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Your name" error={errors.name}>
+        <Field label={t("Your name")} error={errors.name}>
           <Input required name="name" autoComplete="name" maxLength={120} value={values.name} onChange={(event) => set("name", event.target.value)} />
         </Field>
-        <Field label="Email" error={errors.email}>
+        <Field label={t("Email")} error={errors.email}>
           <Input required name="email" type="email" autoComplete="email" value={values.email} onChange={(event) => set("email", event.target.value)} />
         </Field>
       </div>
-      <Field label="Subject" hint="Optional." error={errors.subject}>
+      <Field label={t("Subject")} hint={t("Optional.")} error={errors.subject}>
         <Input name="subject" maxLength={160} value={values.subject} onChange={(event) => set("subject", event.target.value)} />
       </Field>
-      <Field label="Message" error={errors.message}>
+      <Field label={t("Message")} error={errors.message}>
         <Textarea required name="message" rows={6} maxLength={5000} value={values.message} onChange={(event) => set("message", event.target.value)} />
       </Field>
       {/* A trap for bots. People never see or reach it. */}
@@ -57,7 +59,7 @@ export function ContactForm() {
         </p>
       )}
       <Button type="submit" disabled={pending} className="w-fit">
-        {pending ? "Sending…" : "Send message"}
+        {pending ? t("Sending…") : t("Send message")}
       </Button>
     </form>
   );

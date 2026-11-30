@@ -7,10 +7,15 @@ import { accountBenefits } from "@/lib/account-benefits";
 import { getCurrentListener } from "@/lib/listener-session";
 import { getPublicSite } from "@/lib/public-site";
 import { isEmailReady } from "@/lib/services/email";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Sign in"), robots: { index: false } };
+}
 
 export default async function SignInPage() {
+  const t = await getT();
   const { db, station, config } = await getPublicSite();
   if (!config.features.accounts) notFound();
   if (await getCurrentListener()) redirect("/account");
@@ -24,9 +29,9 @@ export default async function SignInPage() {
       benefits={accountBenefits(config.features)}
       footer={
         <>
-          New here?{" "}
+          {t("New here?")}{" "}
           <Link href="/account/sign-up" className="text-secondary hover:underline">
-            Create an account
+            {t("Create an account")}
           </Link>
         </>
       }

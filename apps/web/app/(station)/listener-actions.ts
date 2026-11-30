@@ -10,6 +10,7 @@ import { postChat } from "@/lib/services/chat";
 import { castVote, enterCompetition, submitComment, submitShoutout, subscribe } from "@/lib/services/community";
 import { loadSiteConfig } from "@/lib/site-config";
 import { loadSystemConfig } from "@/lib/system-config";
+import { translated } from "@/lib/i18n/server";
 
 const WINDOW_MS = 15 * 60 * 1000;
 // Without a trusted proxy every visitor shares one key, so that limit has to be looser.
@@ -37,7 +38,7 @@ async function currentStation() {
   return station ? { station, config: await loadSiteConfig(db, station.id) } : null;
 }
 
-export async function votePollAction(pollId: unknown, optionId: unknown) {
+async function votePollActionUntranslated(pollId: unknown, optionId: unknown) {
   const site = await currentStation();
   if (typeof pollId !== "string" || !site?.config.features.polls) return { ok: false, message: "This poll is not available." };
   if (!votes.consume(await clientAddress()).allowed) return { ok: false, message: "Please try again in a few minutes." };
@@ -45,7 +46,7 @@ export async function votePollAction(pollId: unknown, optionId: unknown) {
   return castVote(await getDb(), site.station.id, pollId, optionId, voter!);
 }
 
-export async function sendShoutoutAction(input: unknown): Promise<FormResult> {
+async function sendShoutoutActionUntranslated(input: unknown): Promise<FormResult> {
   if (!(await underFormLimit())) return BUSY;
   const site = await currentStation();
   if (!site?.config.features.shoutouts) return UNAVAILABLE;
@@ -53,7 +54,7 @@ export async function sendShoutoutAction(input: unknown): Promise<FormResult> {
   return submitShoutout(db, site.station.id, input, (await loadSystemConfig(db, site.station.id)).moderation);
 }
 
-export async function sendChatAction(input: unknown): Promise<FormResult> {
+async function sendChatActionUntranslated(input: unknown): Promise<FormResult> {
   const limiter = getEnv().TRUST_PROXY ? chatPerVisitor : chatShared;
   if (!limiter.consume(await clientAddress()).allowed) return BUSY;
   const site = await currentStation();
@@ -63,7 +64,7 @@ export async function sendChatAction(input: unknown): Promise<FormResult> {
   return postChat(db, site.station.id, input, sender!, (await loadSystemConfig(db, site.station.id)).moderation);
 }
 
-export async function sendCommentAction(kind: "news" | "articles", id: string, input: unknown): Promise<FormResult> {
+async function sendCommentActionUntranslated(kind: "news" | "articles", id: string, input: unknown): Promise<FormResult> {
   if (!(await underFormLimit())) return BUSY;
   const site = await currentStation();
   if (!site?.config.features.comments || (kind !== "news" && kind !== "articles")) return UNAVAILABLE;
@@ -71,14 +72,14 @@ export async function sendCommentAction(kind: "news" | "articles", id: string, i
   return submitComment(db, site.station.id, { kind, id: String(id) }, input, (await loadSystemConfig(db, site.station.id)).moderation);
 }
 
-export async function enterCompetitionAction(id: string, input: unknown): Promise<FormResult> {
+async function enterCompetitionActionUntranslated(id: string, input: unknown): Promise<FormResult> {
   if (!(await underFormLimit())) return BUSY;
   const site = await currentStation();
   if (!site?.config.features.competitions) return UNAVAILABLE;
   return enterCompetition(await getDb(), site.station.id, String(id), input);
 }
 
-export async function subscribeAction(input: unknown): Promise<FormResult> {
+async function subscribeActionUntranslated(input: unknown): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
   if (!(await underFormLimit())) return BUSY;
@@ -87,7 +88,7 @@ export async function subscribeAction(input: unknown): Promise<FormResult> {
   return subscribe(await getDb(), site.station, input);
 }
 
-export async function requestSongAction(requestId: unknown): Promise<{ ok: boolean; message: string }> {
+async function requestSongActionUntranslated(requestId: unknown): Promise<{ ok: boolean; message: string }> {
   if (typeof requestId !== "string" || !/^[\w-]{1,64}$/.test(requestId)) return { ok: false, message: "That song cannot be requested." };
   const limiter = getEnv().TRUST_PROXY ? requestsPerVisitor : requestsShared;
   if (!limiter.consume(await clientAddress()).allowed) return { ok: false, message: "That is a lot of requests. Please try again later." };
@@ -101,4 +102,32 @@ export async function likeTrackAction(): Promise<LikeState> {
   if (!site?.config.features.likes) return { available: false, count: 0, liked: false };
   if (!likes.consume(await clientAddress()).allowed) return getCurrentTrackLikes(site.station.id);
   return likeCurrentTrack(site.station.id);
+}
+
+export async function votePollAction(pollId: unknown, optionId: unknown) {
+  return translated(await votePollActionUntranslated(pollId, optionId));
+}
+
+export async function sendShoutoutAction(input: unknown): Promise<FormResult> {
+  return translated(await sendShoutoutActionUntranslated(input));
+}
+
+export async function sendChatAction(input: unknown): Promise<FormResult> {
+  return translated(await sendChatActionUntranslated(input));
+}
+
+export async function sendCommentAction(kind: "news" | "articles", id: string, input: unknown): Promise<FormResult> {
+  return translated(await sendCommentActionUntranslated(kind, id, input));
+}
+
+export async function enterCompetitionAction(id: string, input: unknown): Promise<FormResult> {
+  return translated(await enterCompetitionActionUntranslated(id, input));
+}
+
+export async function subscribeAction(input: unknown): Promise<FormResult> {
+  return translated(await subscribeActionUntranslated(input));
+}
+
+export async function requestSongAction(requestId: unknown): Promise<{ ok: boolean; message: string }> {
+  return translated(await requestSongActionUntranslated(requestId));
 }

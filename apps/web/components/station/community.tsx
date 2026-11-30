@@ -8,6 +8,7 @@ import { Field } from "@/components/dashboard/ui";
 import type { FormResult } from "@/lib/forms";
 import type { PollResults } from "@/lib/services/community";
 import { useAccount } from "./account-context";
+import { useT } from "@/components/station/i18n";
 
 /** A trap for bots. People never see or reach it. */
 function Honeypot({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -52,6 +53,7 @@ function useForm<Values extends Record<string, unknown>>(initial: Values, submit
 }
 
 export function PollCard({ initial }: { initial: PollResults }) {
+  const t = useT();
   const [poll, setPoll] = useState(initial);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -61,7 +63,7 @@ export function PollCard({ initial }: { initial: PollResults }) {
     startTransition(async () => {
       const outcome = await votePollAction(poll.id, optionId);
       if (outcome.results) setPoll(outcome.results);
-      setMessage(outcome.ok ? null : (outcome.message ?? "That did not work."));
+      setMessage(outcome.ok ? null : (outcome.message ?? t("That did not work.")));
     });
   }
 
@@ -75,7 +77,7 @@ export function PollCard({ initial }: { initial: PollResults }) {
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className={cn("min-w-0", poll.voted === option.id && "font-semibold")}>
                   {option.label}
-                  {poll.voted === option.id && " (your vote)"}
+                  {poll.voted === option.id && ` ${t("(your vote)")}`}
                 </span>
                 <span className="shrink-0 text-muted tabular-nums">{option.percent}%</span>
               </div>
@@ -97,8 +99,8 @@ export function PollCard({ initial }: { initial: PollResults }) {
         </ul>
       )}
       <p className="text-xs text-muted tabular-nums">
-        {poll.total} {poll.total === 1 ? "vote" : "votes"}
-        {!poll.open && " · Closed"}
+        {poll.total === 1 ? t("1 vote") : t("{count} votes", { count: poll.total })}
+        {!poll.open && ` · ${t("Closed")}`}
       </p>
       {message && (
         <p role="alert" className="text-sm text-danger">
@@ -110,78 +112,82 @@ export function PollCard({ initial }: { initial: PollResults }) {
 }
 
 export function ShoutoutForm() {
+  const t = useT();
   const account = useAccount();
   const form = useForm({ name: account?.name ?? "", message: "", website: "" }, sendShoutoutAction);
-  if (form.result?.ok) return <Sent>{form.result.message ?? "Thanks. Your shoutout is on its way to the team."}</Sent>;
+  if (form.result?.ok) return <Sent>{form.result.message ?? t("Thanks. Your shoutout is on its way to the team.")}</Sent>;
   return (
     <form className="relative grid gap-3" onSubmit={form.onSubmit}>
-      <Field label="Your name" error={form.errors.name}>
+      <Field label={t("Your name")} error={form.errors.name}>
         <Input required maxLength={60} autoComplete="given-name" value={form.values.name} onChange={(event) => form.set("name", event.target.value)} />
       </Field>
-      <Field label="Your shoutout" hint={`${280 - form.values.message.length} characters left`} error={form.errors.message}>
+      <Field label={t("Your shoutout")} hint={t("{count} characters left", { count: 280 - form.values.message.length })} error={form.errors.message}>
         <Textarea required rows={3} maxLength={280} value={form.values.message} onChange={(event) => form.set("message", event.target.value)} />
       </Field>
       <Honeypot value={form.values.website} onChange={(value) => form.set("website", value)} />
       <Problem result={form.result} />
       <Button type="submit" disabled={form.pending} className="w-fit">
-        {form.pending ? "Sending…" : "Send shoutout"}
+        {form.pending ? t("Sending…") : t("Send shoutout")}
       </Button>
     </form>
   );
 }
 
 export function CommentForm({ kind, id }: { kind: "news" | "articles"; id: string }) {
+  const t = useT();
   const account = useAccount();
   const form = useForm({ name: account?.name ?? "", body: "", website: "" }, (values) => sendCommentAction(kind, id, values));
-  if (form.result?.ok) return <Sent>{form.result.message ?? "Thanks for commenting."}</Sent>;
+  if (form.result?.ok) return <Sent>{form.result.message ?? t("Thanks for commenting.")}</Sent>;
   return (
     <form className="relative grid gap-3" onSubmit={form.onSubmit}>
-      <Field label="Your name" error={form.errors.name}>
+      <Field label={t("Your name")} error={form.errors.name}>
         <Input required maxLength={60} autoComplete="given-name" value={form.values.name} onChange={(event) => form.set("name", event.target.value)} />
       </Field>
-      <Field label="Your comment" error={form.errors.body}>
+      <Field label={t("Your comment")} error={form.errors.body}>
         <Textarea required rows={3} maxLength={1000} value={form.values.body} onChange={(event) => form.set("body", event.target.value)} />
       </Field>
       <Honeypot value={form.values.website} onChange={(value) => form.set("website", value)} />
       <Problem result={form.result} />
       <Button type="submit" variant="secondary" disabled={form.pending} className="w-fit">
-        {form.pending ? "Sending…" : "Post comment"}
+        {form.pending ? t("Sending…") : t("Post comment")}
       </Button>
     </form>
   );
 }
 
 export function NewsletterForm({ stationName }: { stationName: string }) {
+  const t = useT();
   const form = useForm({ email: "", consent: false, website: "" }, subscribeAction);
-  if (form.result?.ok) return <Sent>{form.result.message ?? "Thanks for signing up."}</Sent>;
+  if (form.result?.ok) return <Sent>{form.result.message ?? t("Thanks for signing up.")}</Sent>;
   return (
     <form className="relative grid gap-2" onSubmit={form.onSubmit}>
-      <Field label="Email" error={form.errors.email}>
+      <Field label={t("Email")} error={form.errors.email}>
         <Input required type="email" autoComplete="email" value={form.values.email} onChange={(event) => form.set("email", event.target.value)} />
       </Field>
       <label className="flex items-start gap-2 text-xs text-muted">
         <input type="checkbox" required className="mt-0.5 size-4 accent-primary" checked={form.values.consent} onChange={(event) => form.set("consent", event.target.checked)} />
-        I am happy to get emails from {stationName}.
+        {t("I am happy to get emails from {station}.", { station: stationName })}
       </label>
       {form.errors.consent && <p className="text-sm text-danger">{form.errors.consent}</p>}
       <Honeypot value={form.values.website} onChange={(value) => form.set("website", value)} />
       <Problem result={form.result} />
       <Button type="submit" variant="secondary" disabled={form.pending} className="w-fit">
-        {form.pending ? "Signing up…" : "Sign up"}
+        {form.pending ? t("Signing up…") : t("Sign up")}
       </Button>
     </form>
   );
 }
 
 export function CompetitionEntryForm({ id, question }: { id: string; question: string }) {
+  const t = useT();
   const form = useForm({ name: "", email: "", answer: "", website: "" }, (values) => enterCompetitionAction(id, values));
-  if (form.result?.ok) return <Sent>{form.result.message ?? "You are in. Good luck!"}</Sent>;
+  if (form.result?.ok) return <Sent>{form.result.message ?? t("You are in. Good luck!")}</Sent>;
   return (
     <form className="relative grid gap-3" onSubmit={form.onSubmit}>
-      <Field label="Your name" error={form.errors.name}>
+      <Field label={t("Your name")} error={form.errors.name}>
         <Input required maxLength={120} autoComplete="name" value={form.values.name} onChange={(event) => form.set("name", event.target.value)} />
       </Field>
-      <Field label="Email" hint="So we can tell you if you win." error={form.errors.email}>
+      <Field label={t("Email")} hint={t("So we can tell you if you win.")} error={form.errors.email}>
         <Input required type="email" autoComplete="email" value={form.values.email} onChange={(event) => form.set("email", event.target.value)} />
       </Field>
       {question && (
@@ -192,21 +198,22 @@ export function CompetitionEntryForm({ id, question }: { id: string; question: s
       <Honeypot value={form.values.website} onChange={(value) => form.set("website", value)} />
       <Problem result={form.result} />
       <Button type="submit" disabled={form.pending} className="w-fit">
-        {form.pending ? "Entering…" : "Enter now"}
+        {form.pending ? t("Entering…") : t("Enter now")}
       </Button>
     </form>
   );
 }
 
 const UNITS = [
-  { label: "days", seconds: 86_400 },
-  { label: "hours", seconds: 3600 },
-  { label: "mins", seconds: 60 },
-  { label: "secs", seconds: 1 },
+  { label: "Days", seconds: 86_400 },
+  { label: "Hours", seconds: 3600 },
+  { label: "Mins", seconds: 60 },
+  { label: "Secs", seconds: 1 },
 ];
 
 /** Blank on the server, because the time left depends on when the browser renders it. */
 export function Countdown({ target, doneText = "" }: { target: string; doneText?: string }) {
+  const t = useT();
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -234,7 +241,7 @@ export function Countdown({ target, doneText = "" }: { target: string; doneText?
         return (
           <div key={unit.label} className="site-card rounded-lg border border-border bg-surface px-1 py-2">
             <dd className="font-display text-2xl font-semibold tabular-nums">{value === null ? "–" : String(value).padStart(2, "0")}</dd>
-            <dt className="text-xs tracking-wide text-muted uppercase">{unit.label}</dt>
+            <dt className="text-xs tracking-wide text-muted uppercase">{t(unit.label)}</dt>
           </div>
         );
       })}
@@ -244,6 +251,7 @@ export function Countdown({ target, doneText = "" }: { target: string; doneText?
 
 /** The station's time always shows. A listener elsewhere also sees it in their own time. */
 export function LocalTime({ iso, timezone }: { iso: string; timezone: string }) {
+  const t = useT();
   const [own, setOwn] = useState<string | null>(null);
 
   useEffect(() => {
@@ -255,5 +263,5 @@ export function LocalTime({ iso, timezone }: { iso: string; timezone: string }) 
     return () => clearTimeout(timer);
   }, [iso, timezone]);
 
-  return own ? <span className="text-muted"> ({own} your time)</span> : null;
+  return own ? <span className="text-muted"> {t("({time} your time)", { time: own })}</span> : null;
 }

@@ -8,6 +8,7 @@ import {
   getStreamOptions,
   guardedGet,
   guardedPost,
+  guardedStream,
   isAddressAllowed,
   parseBaseUrl,
   type AzuraStation,
@@ -359,6 +360,51 @@ describe("guardedPost", () => {
     expect(hits).toBe(1);
     await expect(guardedPost(`http://127.0.0.1:${hookPort}/moved`, { test: true }, { allowPrivateNetworks: true })).rejects.toThrow();
     expect(hits).toBe(2);
+  });
+});
+
+describe("guardedStream", () => {
+  let server: Server;
+  let port: number;
+  const open = new Set<import("node:http").ServerResponse>();
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      if (request.url === "/moved") return void response.writeHead(302, { Location: "/radio.mp3" }).end();
+      if (request.url === "/to-metadata") return void response.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" }).end();
+      if (request.url === "/silent") return; // never answers
+      response.writeHead(200, { "Content-Type": "audio/mpeg" });
+      response.write(Buffer.from("ID3 first chunk"));
+      open.add(response); // and keeps going, like a live stream
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    for (const response of open) response.destroy();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("passes a live stream on as it arrives, through a redirect, until it's stopped", async () => {
+    const stop = new AbortController();
+    const stream = await guardedStream(`http://127.0.0.1:${port}/moved`, { allowPrivateNetworks: true, signal: stop.signal });
+    expect(stream).toMatchObject({ status: 200, contentType: "audio/mpeg" });
+    const reader = stream.body.getReader();
+    expect(Buffer.from((await reader.read()).value!).toString()).toBe("ID3 first chunk");
+    stop.abort();
+    await expect(reader.read()).rejects.toThrow();
+  });
+
+  it("is held to the same address rules as everything else, redirects included", async () => {
+    const signal = new AbortController().signal;
+    await expect(guardedStream(`http://127.0.0.1:${port}/radio.mp3`, { signal })).rejects.toMatchObject({ code: "blocked_url" });
+    await expect(guardedStream(`http://127.0.0.1:${port}/to-metadata`, { allowPrivateNetworks: true, signal })).rejects.toMatchObject({ code: "blocked_url" });
+  });
+
+  it("gives up on a stream that never answers", async () => {
+    await expect(guardedStream(`http://127.0.0.1:${port}/silent`, { allowPrivateNetworks: true, signal: new AbortController().signal, connectTimeoutMs: 200 })).rejects.toThrow();
   });
 });
 

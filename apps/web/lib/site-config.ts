@@ -1,4 +1,5 @@
 import type { DatabaseAdapter } from "@auvyra/database";
+import { LANGUAGE_CODES } from "./i18n/languages";
 import { z } from "zod";
 import { CORNERS, FONT_FAMILIES, THEMES, type CornerKey, type FontFamilyKey, type FontPreset, type ThemeKey } from "./branding";
 
@@ -43,6 +44,7 @@ export const SITE_PAGES = {
   competitions: "Competitions",
   polls: "Polls",
   podcasts: "Podcasts",
+  "listen-again": "Listen again",
   requests: "Song requests",
   charts: "Top tracks",
   "recently-played": "Recently played",
@@ -280,6 +282,7 @@ export const FEATURES = {
   competitions: "Competitions",
   events: "Events",
   podcasts: "Podcasts",
+  listenAgain: "Listen again: recordings of live shows",
   comments: "Comments on news and articles",
   newsletter: "Newsletter sign-up",
   accounts: "Listener accounts",
@@ -298,7 +301,7 @@ export type FeatureKey = keyof typeof FEATURES;
 
 const on = z.boolean().default(true);
 const off = z.boolean().default(false);
-const FEATURES_ON = { ...(Object.fromEntries(Object.keys(FEATURES).map((key) => [key, true])) as Record<FeatureKey, boolean>), newsletter: false, comments: false, accounts: false, chat: false };
+const FEATURES_ON = { ...(Object.fromEntries(Object.keys(FEATURES).map((key) => [key, true])) as Record<FeatureKey, boolean>), newsletter: false, comments: false, accounts: false, chat: false, listenAgain: false };
 
 const fontKey = z.union([z.literal(""), z.enum(Object.keys(FONT_FAMILIES) as [FontFamilyKey, ...FontFamilyKey[]])]);
 
@@ -371,6 +374,8 @@ export const siteConfigSchema = z.object({
     })
     .prefault({}),
   footerCopyright: z.string().trim().max(120).default(""),
+  /** The language visitors see the website in. Only the website: the dashboard stays in English. */
+  language: z.enum(LANGUAGE_CODES).default("en"),
   footerShowMenu: on,
   footerLinks: z.array(z.object(linkFields)).max(8).default([]),
   pages: z.record(z.string(), pageSettingsSchema).default({}),
@@ -384,6 +389,7 @@ export const siteConfigSchema = z.object({
       competitions: on,
       events: on,
       podcasts: on,
+      listenAgain: off,
       comments: off,
       newsletter: off,
       accounts: off,

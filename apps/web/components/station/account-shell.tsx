@@ -2,6 +2,7 @@ import { Card } from "@auvyra/ui";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AudioBars } from "./audio-bars";
+import { getT } from "@/lib/i18n/server";
 
 export interface AccountBenefit {
   icon: LucideIcon;
@@ -10,7 +11,7 @@ export interface AccountBenefit {
 }
 
 /** The frame for signing in and signing up: why it is worth it on one side, the form on the other. */
-export function AccountShell({
+export async function AccountShell({
   stationName,
   title,
   description,
@@ -25,6 +26,7 @@ export function AccountShell({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const t = await getT();
   return (
     <section className="relative overflow-hidden">
       <div
@@ -35,8 +37,8 @@ export function AccountShell({
       <div className="animate-rise-in relative mx-auto grid site-width items-center gap-8 px-4 py-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-16 lg:py-16">
         <div className="min-w-0">
           <p className="mb-2 text-xs font-medium tracking-[0.12em] text-secondary uppercase">{stationName}</p>
-          <h1 className="font-display text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{title}</h1>
-          <p className="mt-3 max-w-lg text-lg text-muted">{description}</p>
+          <h1 className="font-display text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{t(title)}</h1>
+          <p className="mt-3 max-w-lg text-lg text-muted">{t(description)}</p>
           {benefits.length > 0 && (
             // Left out on phones, so the form is not pushed below the fold.
             <ul className="mt-8 hidden gap-5 lg:grid">
@@ -46,8 +48,8 @@ export function AccountShell({
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   <span>
-                    <span className="block font-medium">{heading}</span>
-                    <span className="block text-sm text-muted">{text}</span>
+                    <span className="block font-medium">{t(heading)}</span>
+                    <span className="block text-sm text-muted">{t(text)}</span>
                   </span>
                 </li>
               ))}

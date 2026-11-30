@@ -2,7 +2,31 @@
 // Creates a .env with strong random secrets. An existing file keeps what it has
 // and gains only the secrets it lacks, such as a password for a new database engine.
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
+import { availableParallelism, totalmem } from "node:os";
+
+// Auvyra's minimum for a Docker install, the same as scripts/check-requirements.sh, which the Docker
+// build runs too. Checked here first, so nobody sets up a server that can't run it.
+const GIB = 1024 ** 3;
+const minimum = { memory: 1.8 * GIB, cpus: 2, disk: 18 * GIB };
+const gb = (bytes) => (bytes / GIB).toFixed(1);
+const too = [];
+const memory = totalmem();
+if (memory < minimum.memory) too.push(`Memory: this server has ${gb(memory)} GB. Auvyra needs at least 2 GB.`);
+const cpus = availableParallelism();
+if (cpus < minimum.cpus) too.push(`CPU cores: this server has ${cpus}. Auvyra needs at least 2.`);
+try {
+  const { blocks, bsize } = statfsSync(new URL("..", import.meta.url));
+  if (blocks * bsize < minimum.disk) too.push(`Disk: this server's disk is ${gb(blocks * bsize)} GB. Auvyra needs at least 20 GB.`);
+} catch {
+  // A disk that can't be measured is left to the Docker build's own check.
+}
+if (too.length > 0) {
+  console.error(["", "This server is too small to run Auvyra.", ...too.map((line) => `  - ${line}`), ""].join("\n"));
+  console.error("Move to a bigger server, or resize this one, and run this again.");
+  console.error("Nothing has been set up. See https://docs.auvyra.org/getting-started/requirements\n");
+  process.exit(1);
+}
 
 const target = new URL("../.env", import.meta.url);
 const example = new URL("../.env.example", import.meta.url);

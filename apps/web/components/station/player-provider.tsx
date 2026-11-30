@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useT } from "./i18n";
 import { flushSync } from "react-dom";
 import type { PlayerView } from "@/lib/azuracast";
 import type { SiteConfig } from "@/lib/site-config";
@@ -145,6 +146,7 @@ export function PlayerProvider({
   stationName: string;
   children: ReactNode;
 }) {
+  const t = useT();
   const audioRef = useRef<HTMLAudioElement>(null);
   const attempt = useRef(0);
   const session = useRef(0);
@@ -416,7 +418,7 @@ export function PlayerProvider({
       />
       {/* Said aloud by screen readers when the player starts, stops or reconnects. Songs changing aren't, which would interrupt. */}
       <div aria-live="polite" className="sr-only" data-player-announcer>
-        {reconnecting ? "Reconnecting to the stream" : status === "connecting" ? "Connecting to the stream" : status === "playing" ? `Playing ${stationName} live` : hasPlayed ? "Stopped" : ""}
+        {reconnecting ? t("Reconnecting to the stream") : status === "connecting" ? t("Connecting to the stream") : status === "playing" ? t("Playing {station} live", { station: stationName }) : hasPlayed ? t("Stopped") : ""}
       </div>
       {/*
         What's playing, for browser extensions that show it on a listener's Discord profile (the Auvyra

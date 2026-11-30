@@ -22,7 +22,7 @@ export default async function LivePage() {
 
   return (
     <>
-      <PageHeader title="Go Live" description={config.otherSoftware ? "Broadcast from your own computer, with the Auvyra Live app for Windows or the program you already use." : "Broadcast from your own computer with the Auvyra Live app for Windows."} />
+      <PageHeader title="Go Live" description={config.otherSoftware ? "Broadcast from your own computer, with the Auvyra Live app for Windows and Mac, or the program you already use." : "Broadcast from your own computer with the Auvyra Live app for Windows and Mac."} />
       <Card className="max-w-2xl">
         <CardHeader>
           <CardTitle>{config.enabled ? "The broadcast desk" : "Going live from the app is switched off"}</CardTitle>
@@ -48,7 +48,7 @@ export default async function LivePage() {
                 </Button>
               </div>
               <p className="text-xs text-muted">
-                For Windows 10 and 11. Windows may warn about an unknown publisher the first time: choose More info, then Run anyway.{" "}
+                For Windows 10 and 11. Windows may warn about an unknown publisher the first time: choose More info, then Run anyway. On a Mac, get the Mac version from the Auvyra Live page.{" "}
                 <a href={`${productUrl}/live`} className="underline underline-offset-2">
                   More about Auvyra Live
                 </a>

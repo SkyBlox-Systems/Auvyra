@@ -4,6 +4,7 @@ import { cn, LogoMark } from "@auvyra/ui";
 import { Headphones, Mic2 } from "lucide-react";
 import { AudioBars } from "./audio-bars";
 import { Artwork, LiveStatus, PlayToggle, Progress, useDeckMarker, VolumeControl } from "./player-controls";
+import { useT } from "./i18n";
 import { usePlayer } from "./player-provider";
 import { LiveLyrics } from "./lyrics";
 import { SongMenu, TrackActions } from "./track-actions";
@@ -16,11 +17,12 @@ export interface DeckHost {
 /** Who is on air, as a card at the side of the band. */
 function OnAirHost({ scheduled }: { scheduled: DeckHost | null }) {
   const { view } = usePlayer();
+  const t = useT();
   if (view?.state !== "ok") return null;
 
   const live = view.live.isLive;
   const host = view.live.host;
-  const name = live ? host?.name || view.live.streamerName || "Live DJ" : (scheduled?.name ?? (view.isOnline ? "Non-stop music" : "Off air"));
+  const name = live ? host?.name || view.live.streamerName || t("Live DJ") : (scheduled?.name ?? (view.isOnline ? t("Non-stop music") : t("Off air")));
   // While live, only the picture of whoever is actually live: a scheduled host's photo could be the
   // wrong face on someone else's set.
   const imageUrl = live ? host?.imageUrl : scheduled?.imageUrl;
@@ -39,7 +41,7 @@ function OnAirHost({ scheduled }: { scheduled: DeckHost | null }) {
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-xs font-medium tracking-[0.12em] text-muted uppercase lg:justify-center">
           {live && <span className="animate-pulse-dot size-1.5 rounded-full bg-secondary" />}
-          {live ? "Live now" : "On air"}
+          {live ? t("Live now") : t("On air")}
         </p>
         <p className="mt-1 line-clamp-2 font-display text-xl font-semibold tracking-tight wrap-anywhere text-secondary sm:text-2xl">
           {page ? (
@@ -58,22 +60,23 @@ function OnAirHost({ scheduled }: { scheduled: DeckHost | null }) {
 /** The song, large, with the controls under it. */
 function CurrentTrack() {
   const { view, status } = usePlayer();
+  const t = useT();
   const { ref, marker } = useDeckMarker();
 
   if (view?.state !== "ok") {
-    return <p className="text-lg text-muted">The live stream is not available right now. Check back soon.</p>;
+    return <p className="text-lg text-muted">{t("The live stream is not available right now. Check back soon.")}</p>;
   }
 
   return (
     <>
       <p className="flex items-center justify-center gap-2 text-xs font-semibold tracking-[0.14em] text-secondary uppercase lg:justify-start">
         <span className={cn("size-2 rounded-full bg-primary", status === "playing" && "animate-pulse-dot")} />
-        {view.live.isLive ? "Live now" : "Now playing"}
+        {view.live.isLive ? t("Live now") : t("Now playing")}
       </p>
       <p className="mt-3 line-clamp-2 font-display text-[clamp(1.875rem,4.5vw,3.5rem)] leading-[1.05] font-semibold tracking-tight wrap-anywhere">
-        {view.song?.title ?? (view.hasTrackInfo ? "Nothing playing right now" : "Live stream")}
+        {view.song?.title ?? (view.hasTrackInfo ? t("Nothing playing right now") : t("Live stream"))}
       </p>
-      <p className="mt-2 truncate text-lg text-foreground/80 sm:text-xl">{view.hasTrackInfo ? view.song?.artist : "Track details are not available right now."}</p>
+      <p className="mt-2 truncate text-lg text-foreground/80 sm:text-xl">{view.hasTrackInfo ? view.song?.artist : t("Track details are not available right now.")}</p>
       {view.song && <Progress playedAt={view.song.playedAt} duration={view.song.duration} className="mx-auto mt-5 max-w-xl lg:mx-0" />}
       <div ref={ref} {...marker} className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 lg:justify-start">
         <PlayToggle size="large" labelled className="deck-play" />
@@ -81,7 +84,7 @@ function CurrentTrack() {
         <VolumeControl className="hidden sm:flex" />
         {view.listeners !== null && (
           <p className="flex items-center gap-1.5 text-sm text-muted tabular-nums">
-            <Headphones className="size-4" aria-hidden="true" /> {view.listeners} listening now
+            <Headphones className="size-4" aria-hidden="true" /> {t("{count} listening now", { count: view.listeners })}
           </p>
         )}
         <TrackActions />
@@ -94,10 +97,11 @@ function CurrentTrack() {
 /** The band across the top of the homepage: the track, the station, and who is on air. */
 export function HomeDeck({ name, logoUrl, host, options }: { name: string; logoUrl: string | null; host: DeckHost | null; options: { bars: boolean; artwork: boolean; host: boolean } }) {
   const { view, status } = usePlayer();
+  const t = useT();
   const art = view?.state === "ok" ? view.song?.art : null;
 
   return (
-    <section aria-label="Now playing" data-builder-id="hero" data-builder-label="Top band" className="relative overflow-hidden border-b border-border">
+    <section aria-label={t("Now playing")} data-builder-id="hero" data-builder-label="Top band" className="relative overflow-hidden border-b border-border">
       {art && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={art} alt="" className="absolute inset-0 size-full scale-125 object-cover opacity-30 blur-3xl saturate-150" />

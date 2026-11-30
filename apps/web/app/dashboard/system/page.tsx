@@ -20,6 +20,7 @@ import { getDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { formatDate, formatRelative, formatTime } from "@/lib/format";
 import { listBackups, loadBackupSettings, loadBackupState } from "@/lib/services/backups";
+import { loadStorageView } from "@/lib/services/storage";
 import { securityChecks } from "@/lib/services/security";
 import { loadSecurityPolicy } from "@/lib/services/two-factor";
 import { loadSystemConfig } from "@/lib/system-config";
@@ -45,7 +46,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
     connectStation(station.id).catch(() => null),
     loadSecurityPolicy(db),
   ]);
-  const [backupSettings, backupState, backups] = await Promise.all([loadBackupSettings(db, station.id), loadBackupState(db, station.id), listBackups(station.id)]);
+  const [backupSettings, backupState, backups, storage] = await Promise.all([loadBackupSettings(db, station.id), loadBackupState(db, station.id), listBackups(station.id), loadStorageView(db, station.id)]);
   const security = await securityChecks(db, { azuracastUrl: connection?.config.baseUrl ?? null });
   const env = getEnv();
   const https = env.APP_URL.startsWith("https://");
@@ -121,6 +122,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
         initial={backupSettings}
         timezone={station.timezone}
         lastError={backupState.lastError}
+        offsite={{ on: storage.backups, at: backupState.offsiteAt ? `${formatDate(new Date(backupState.offsiteAt), station.timezone)}, ${formatTime(new Date(backupState.offsiteAt), station.timezone)}` : "", error: backupState.offsiteError }}
         files={backups.map((file) => ({ name: file.name, bytes: file.bytes, made: `${formatDate(file.madeAt, station.timezone)}, ${formatTime(file.madeAt, station.timezone)}` }))}
       />
 

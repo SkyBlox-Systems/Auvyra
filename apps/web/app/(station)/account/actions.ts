@@ -29,6 +29,7 @@ import {
 import { isEmailReady } from "@/lib/services/email";
 
 import { loadSiteConfig } from "@/lib/site-config";
+import { translated } from "@/lib/i18n/server";
 
 const WINDOW_MS = 15 * 60 * 1000;
 // Without a trusted proxy every visitor shares one key, so that limit has to be looser.
@@ -51,7 +52,7 @@ async function currentSite() {
   return config.features.accounts ? { db, station } : null;
 }
 
-export async function signUpAction(input: unknown): Promise<FormResult> {
+async function signUpActionUntranslated(input: unknown): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
   if (!(await underLimit())) return BUSY;
@@ -62,7 +63,7 @@ export async function signUpAction(input: unknown): Promise<FormResult> {
   return result as FormResult;
 }
 
-export async function signInAction(input: { email?: unknown; password?: unknown }): Promise<FormResult> {
+async function signInActionUntranslated(input: { email?: unknown; password?: unknown }): Promise<FormResult> {
   if (!(await underLimit())) return BUSY;
   const site = await currentSite();
   if (!site) return CLOSED;
@@ -83,7 +84,7 @@ export async function signOutListenerAction(): Promise<void> {
   await clearAccountCookie();
 }
 
-export async function forgotPasswordAction(email: unknown): Promise<FormResult> {
+async function forgotPasswordActionUntranslated(email: unknown): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
   if (!(await underLimit())) return BUSY;
@@ -93,19 +94,19 @@ export async function forgotPasswordAction(email: unknown): Promise<FormResult> 
   return requestPasswordReset(site.db, site.station, email);
 }
 
-export async function resetPasswordAction(token: string, password: unknown): Promise<FormResult> {
+async function resetPasswordActionUntranslated(token: string, password: unknown): Promise<FormResult> {
   if (!(await underLimit())) return BUSY;
   const site = await currentSite();
   return site ? resetListenerPassword(site.db, site.station.id, String(token), password) : CLOSED;
 }
 
-export async function verifyEmailAction(token: string): Promise<FormResult> {
+async function verifyEmailActionUntranslated(token: string): Promise<FormResult> {
   if (!(await underLimit())) return BUSY;
   const site = await currentSite();
   return site ? verifyListenerEmail(site.db, site.station.id, String(token)) : CLOSED;
 }
 
-export async function updateNameAction(name: unknown): Promise<FormResult> {
+async function updateNameActionUntranslated(name: unknown): Promise<FormResult> {
   const [site, listener] = await Promise.all([currentSite(), getCurrentListener()]);
   if (!site || !listener) return CLOSED;
   const result = await updateListenerName(site.db, listener, name);
@@ -113,14 +114,14 @@ export async function updateNameAction(name: unknown): Promise<FormResult> {
   return result;
 }
 
-export async function changeAccountPasswordAction(input: { current?: unknown; next?: unknown }): Promise<FormResult> {
+async function changeAccountPasswordActionUntranslated(input: { current?: unknown; next?: unknown }): Promise<FormResult> {
   if (!(await underLimit())) return BUSY;
   const [site, listener] = await Promise.all([currentSite(), getCurrentListener()]);
   return site && listener ? changeListenerPassword(site.db, listener, input) : CLOSED;
 }
 
 /** Asks for the password again, because a borrowed browser should not be able to do this. */
-export async function deleteAccountAction(password: unknown): Promise<FormResult> {
+async function deleteAccountActionUntranslated(password: unknown): Promise<FormResult> {
   if (!(await underLimit())) return BUSY;
   const [site, listener] = await Promise.all([currentSite(), getCurrentListener()]);
   if (!site || !listener) return CLOSED;
@@ -156,4 +157,36 @@ export async function toggleFavoriteAction(type: FavoriteType, targetId: string)
   const href = type === "show" ? `/shows/${item.slug}` : `/presenters/${item.slug}`;
   await saveFavorite(db, station.id, listener.id, type, targetId, { title: item.name, href });
   return { saved: true };
+}
+
+export async function signUpAction(input: unknown): Promise<FormResult> {
+  return translated(await signUpActionUntranslated(input));
+}
+
+export async function signInAction(input: { email?: unknown; password?: unknown }): Promise<FormResult> {
+  return translated(await signInActionUntranslated(input));
+}
+
+export async function forgotPasswordAction(email: unknown): Promise<FormResult> {
+  return translated(await forgotPasswordActionUntranslated(email));
+}
+
+export async function resetPasswordAction(token: string, password: unknown): Promise<FormResult> {
+  return translated(await resetPasswordActionUntranslated(token, password));
+}
+
+export async function verifyEmailAction(token: string): Promise<FormResult> {
+  return translated(await verifyEmailActionUntranslated(token));
+}
+
+export async function updateNameAction(name: unknown): Promise<FormResult> {
+  return translated(await updateNameActionUntranslated(name));
+}
+
+export async function changeAccountPasswordAction(input: { current?: unknown; next?: unknown }): Promise<FormResult> {
+  return translated(await changeAccountPasswordActionUntranslated(input));
+}
+
+export async function deleteAccountAction(password: unknown): Promise<FormResult> {
+  return translated(await deleteAccountActionUntranslated(password));
 }

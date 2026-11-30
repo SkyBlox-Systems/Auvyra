@@ -639,7 +639,7 @@ export function Desk({
       {(problem || notice || recordedFile || (someoneLive && !onAir) || !bridge || options.notice) && (
         <div className="grid gap-2 px-4 pt-3">
           {options.notice && <p className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm whitespace-pre-line">{options.notice}</p>}
-          {!bridge && <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">You can set the desk up and rehearse here, but going live needs the Auvyra Live app for Windows: a web browser cannot open the connection your station listens on.</p>}
+          {!bridge && <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">You can set the desk up and rehearse here, but going live needs the Auvyra Live app for Windows or Mac: a web browser cannot open the connection your station listens on.</p>}
           {someoneLive && !onAir && <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{someoneLive} is live right now. If you go live too, AzuraCast will refuse you or cut them off, depending on how it is set up.</p>}
           {notice && <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{notice}</p>}
           {problem && (

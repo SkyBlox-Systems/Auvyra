@@ -9,6 +9,7 @@ import type { NavigationItem, SiteConfig } from "@/lib/site-config";
 import { useAccount } from "./account-context";
 import { BrandIcon } from "./brand-icon";
 import { NewsletterForm } from "./community";
+import { useT } from "./i18n";
 import { usePlayer } from "./player-provider";
 
 /** Set at build time. No address is assumed: the credit is plain text without one. */
@@ -29,18 +30,20 @@ type SocialLink = { platform: string; url: string };
 /** Passes on any other props, because the More menu's items hand it their focus handling. */
 function SiteLink({ link, onNavigate, className, ...props }: { link: NavLink; onNavigate?: () => void } & ComponentProps<"a">) {
   const pathname = usePathname();
+  // A station's own labels stay as they are. The ones Auvyra starts with are translated.
+  const label = useT()(link.label);
   const external = link.href.startsWith("http");
   if (external) {
     return (
       <a {...props} href={link.href} rel="noopener noreferrer" onClick={onNavigate} className={className}>
-        {link.label}
+        {label}
       </a>
     );
   }
   const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
   return (
     <Link {...props} href={link.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(className, active && "text-foreground")}>
-      {link.label}
+      {label}
     </Link>
   );
 }
@@ -48,8 +51,10 @@ function SiteLink({ link, onNavigate, className, ...props }: { link: NavLink; on
 /** One line of what is on, scrolling under the header. Twice over, so the loop has no seam. */
 function NowPlayingTicker() {
   const { view } = usePlayer();
+  const t = useT();
   if (view?.state !== "ok" || !view.song) return null;
-  const parts = [`Now playing: ${view.song.title}${view.song.artist ? ` by ${view.song.artist}` : ""}`, ...(view.next ? [`Up next: ${view.next.title}${view.next.artist ? ` by ${view.next.artist}` : ""}`] : [])];
+  const track = (song: { title: string; artist: string }) => (song.artist ? t("{title} by {artist}", { title: song.title, artist: song.artist }) : song.title);
+  const parts = [t("Now playing: {track}", { track: track(view.song) }), ...(view.next ? [t("Up next: {track}", { track: track(view.next) })] : [])];
   const line = parts.join("   •   ");
   return (
     <div className="overflow-hidden border-t border-border bg-surface/70 py-1 text-xs whitespace-nowrap text-muted">
@@ -66,12 +71,13 @@ function NowPlayingTicker() {
 }
 
 function MenuLinks({ links }: { links: NavigationItem[] }) {
+  const t = useT();
   const text = "text-sm whitespace-nowrap text-muted decoration-primary decoration-2 underline-offset-[6px] transition-colors hover:text-foreground aria-[current=page]:underline";
   return links.map((link) =>
     link.children.length > 0 ? (
       <DropdownMenu key={`${link.href}-${link.label}`}>
         <DropdownMenuTrigger className="flex items-center gap-1 text-sm whitespace-nowrap text-muted transition-colors hover:text-foreground">
-          {link.label} <ChevronDown className="size-3.5" aria-hidden="true" />
+          {t(link.label)} <ChevronDown className="size-3.5" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {[link, ...link.children].map((child) => (
@@ -117,7 +123,8 @@ export function StationHeader({
   const [open, setOpen] = useState(false);
   const { status } = usePlayer();
   const account = useAccount();
-  const accountLink = { label: account ? "Your account" : "Sign in", href: account ? "/account" : "/account/sign-in" };
+  const t = useT();
+  const accountLink = { label: account ? t("Your account") : t("Sign in"), href: account ? "/account" : "/account/sign-in" };
   const brand = logoUrl ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={logoUrl} alt={name} className={cn("w-auto max-w-44 object-contain", LOGO_SIZES[logoSize])} />
@@ -132,15 +139,15 @@ export function StationHeader({
   return (
     <header data-builder-id="header" data-builder-label="Header" className={cn("top-0 z-40 border-b border-border bg-background/75 backdrop-blur-xl backdrop-saturate-150", sticky && "sticky")}>
       <div className={cn("site-width mx-auto flex items-center gap-x-6 px-4 sm:px-8", centered ? "min-h-16 flex-wrap justify-center gap-y-2 py-3 lg:flex-col" : "h-16")}>
-        <Link href="/" data-brand className="min-w-0 rounded-md lg:shrink-0" aria-label={`${name} home`}>
+        <Link href="/" data-brand className="min-w-0 rounded-md lg:shrink-0" aria-label={t("{name} home", { name })}>
           {brand}
         </Link>
-        <nav aria-label="Main" className="hidden items-center gap-5 lg:flex">
+        <nav aria-label={t("Main")} className="hidden items-center gap-5 lg:flex">
           <MenuLinks links={navigation.slice(0, INLINE_LINKS)} />
           {navigation.length > INLINE_LINKS && (
             <DropdownMenu>
               <DropdownMenuTrigger className="flex items-center gap-1 text-sm whitespace-nowrap text-muted transition-colors hover:text-foreground">
-                More <ChevronDown className="size-3.5" aria-hidden="true" />
+                {t("More")} <ChevronDown className="size-3.5" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 {navigation.slice(INLINE_LINKS).flatMap((link) => [link, ...link.children]).map((link) => (
@@ -160,7 +167,7 @@ export function StationHeader({
           ))}
           {searchable && (
             <Button asChild variant="ghost" size="icon" className="hidden size-10 sm:inline-flex">
-              <Link href="/search" aria-label="Search" title="Search">
+              <Link href="/search" aria-label={t("Search")} title={t("Search")}>
                 <Search aria-hidden="true" />
               </Link>
             </Button>
@@ -175,27 +182,27 @@ export function StationHeader({
           {showRequestButton && (
             <Button asChild variant="secondary" size="sm" className="hidden h-10 px-3.5 sm:inline-flex">
               <Link href="/requests">
-                <Disc3 aria-hidden="true" /> Request
+                <Disc3 aria-hidden="true" /> {t("Request")}
               </Link>
             </Button>
           )}
           {showListenButton && (
             <Button asChild size="sm" className="h-10 px-4">
               <Link href="/listen">
-                {status === "playing" ? <SignalBars /> : <Radio aria-hidden="true" />} Listen live
+                {status === "playing" ? <SignalBars /> : <Radio aria-hidden="true" />} {t("Listen live")}
               </Link>
             </Button>
           )}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Open menu">
+              <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label={t("Open menu")}>
                 <Menu aria-hidden="true" />
               </Button>
             </DialogTrigger>
             <SheetContent aria-describedby={undefined} className="overflow-y-auto p-5">
-              <DialogTitle className="sr-only">Menu</DialogTitle>
+              <DialogTitle className="sr-only">{t("Menu")}</DialogTitle>
               <p className="font-display text-lg font-semibold">{name}</p>
-              <nav aria-label="Mobile" className="mt-6 grid gap-3">
+              <nav aria-label={t("Mobile")} className="mt-6 grid gap-3">
                 {navigation.map((link) => (
                   <div key={`${link.href}-${link.label}`} className="grid gap-2">
                     <SiteLink link={link} onNavigate={() => setOpen(false)} className="text-lg text-muted" />
@@ -227,6 +234,7 @@ function ContactLine({ icon: Icon, children }: { icon: typeof Mail; children: Re
 
 /** Only what the station filled in, on the Contact page and in the footer. */
 export function ContactDetails({ contact }: { contact: SiteConfig["contactInfo"] }) {
+  const t = useT();
   const whatsapp = contact.whatsapp.replace(/[^\d]/g, "");
   return (
     <ul className="grid gap-2 text-sm text-muted">
@@ -247,7 +255,7 @@ export function ContactDetails({ contact }: { contact: SiteConfig["contactInfo"]
       {whatsapp && (
         <ContactLine icon={MessageCircle}>
           <a href={`https://wa.me/${whatsapp}`} rel="noopener noreferrer" className="hover:text-foreground">
-            WhatsApp the studio
+            {t("WhatsApp the studio")}
           </a>
         </ContactLine>
       )}
@@ -278,6 +286,7 @@ export function StationFooter({
   contact: SiteConfig["contactInfo"];
   newsletter: boolean;
 }) {
+  const t = useT();
   const menu = [...navigation.slice(0, 7), ...extraLinks];
   const hasContact = contact.email || contact.phone || contact.whatsapp || contact.address || contact.hours;
   return (
@@ -289,13 +298,13 @@ export function StationFooter({
           {text && <p className="mt-2 max-w-sm text-sm text-muted">{text}</p>}
           <Button asChild variant="secondary" size="sm" className="mt-4">
             <Link href="/listen">
-              <Radio aria-hidden="true" /> Listen live
+              <Radio aria-hidden="true" /> {t("Listen live")}
             </Link>
           </Button>
         </div>
         {menu.length > 0 && (
-          <nav aria-label="Footer">
-            <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">Explore</p>
+          <nav aria-label={t("Footer")}>
+            <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">{t("Explore")}</p>
             <ul className="grid gap-2 text-sm text-muted">
               {menu.map((link) => (
                 <li key={`${link.href}-${link.label}`}>
@@ -307,7 +316,7 @@ export function StationFooter({
         )}
         {hasContact && (
           <div>
-            <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">Get in touch</p>
+            <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">{t("Get in touch")}</p>
             <ContactDetails contact={contact} />
           </div>
         )}
@@ -315,7 +324,7 @@ export function StationFooter({
           <div className="grid content-start gap-5">
             {socialLinks.length > 0 && (
               <div>
-                <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">Follow</p>
+                <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">{t("Follow")}</p>
                 <ul className="grid content-start gap-2 text-sm text-muted">
                   {socialLinks.map((link) => (
                     <li key={link.url}>
@@ -329,7 +338,7 @@ export function StationFooter({
             )}
             {newsletter && (
               <div>
-                <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">Newsletter</p>
+                <p className="mb-3 text-xs font-medium tracking-[0.12em] text-muted uppercase">{t("Newsletter")}</p>
                 <NewsletterForm stationName={name} />
               </div>
             )}
@@ -341,7 +350,7 @@ export function StationFooter({
           <p>{copyright || `© ${new Date().getFullYear()} ${name}`}</p>
           {showPoweredBy && (
             <p>
-              Powered by{" "}
+              {t("Powered by")}{" "}
               {productUrl ? (
                 <a href={productUrl} rel="noopener" className="underline underline-offset-2 hover:text-foreground">
                   Auvyra

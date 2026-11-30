@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { sendApplication } from "@/app/(station)/apply/actions";
 import { Field } from "@/components/dashboard/ui";
 import type { FormResult } from "@/lib/forms";
+import { useT } from "@/components/station/i18n";
 
 export function ApplyForm({
   positions,
@@ -14,6 +15,7 @@ export function ApplyForm({
   positions: { value: string; label: string }[];
   questions: { label: string; required: boolean }[];
 }) {
+  const t = useT();
   const [values, setValues] = useState({ position: positions[0]?.value ?? "", name: "", email: "", website: "" });
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<FormResult | null>(null);
@@ -36,7 +38,7 @@ export function ApplyForm({
         startTransition(async () => setResult(await sendApplication({ ...values, answers })));
       }}
     >
-      <Field label="Position" error={errors.position}>
+      <Field label={t("Position")} error={errors.position}>
         <Select value={values.position} onChange={(event) => setValues({ ...values, position: event.target.value })}>
           {positions.map((position) => (
             <option key={position.value} value={position.value}>
@@ -46,15 +48,15 @@ export function ApplyForm({
         </Select>
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Your name" error={errors.name}>
+        <Field label={t("Your name")} error={errors.name}>
           <Input required autoComplete="name" maxLength={120} value={values.name} onChange={(event) => setValues({ ...values, name: event.target.value })} />
         </Field>
-        <Field label="Email" error={errors.email}>
+        <Field label={t("Email")} error={errors.email}>
           <Input required type="email" autoComplete="email" value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} />
         </Field>
       </div>
       {questions.map((question) => (
-        <Field key={question.label} label={question.label} hint={question.required ? undefined : "Optional."} error={errors[`answers.${question.label}`]}>
+        <Field key={question.label} label={question.label} hint={question.required ? undefined : t("Optional.")} error={errors[`answers.${question.label}`]}>
           <Textarea required={question.required} rows={4} maxLength={10_000} value={answers[question.label] ?? ""} onChange={(event) => setAnswers({ ...answers, [question.label]: event.target.value })} />
         </Field>
       ))}
@@ -71,7 +73,7 @@ export function ApplyForm({
         </p>
       )}
       <Button type="submit" disabled={pending} className="w-fit">
-        {pending ? "Sending…" : "Send application"}
+        {pending ? t("Sending…") : t("Send application")}
       </Button>
     </form>
   );

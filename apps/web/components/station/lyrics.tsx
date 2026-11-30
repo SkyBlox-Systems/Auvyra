@@ -5,6 +5,7 @@ import { Minus, Plus, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { lineAt, type TimedLine } from "@/lib/lyrics-lines";
 import { usePlayer } from "./player-provider";
+import { useT } from "@/components/station/i18n";
 
 interface Answer {
   title: string;
@@ -100,6 +101,7 @@ function useSongTime(playedAt: number, skewMs: number, delay: number, running: b
 
 /** The whole song's words in a window, with the line being sung picked out when they are timed. */
 function AllLyrics({ answer, current }: { answer: Answer; current: number }) {
+  const t = useT();
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -108,7 +110,7 @@ function AllLyrics({ answer, current }: { answer: Answer; current: number }) {
     <Dialog>
       <DialogTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className="h-9 px-2.5 text-xs">
-          <ScrollText aria-hidden="true" /> All lyrics
+          <ScrollText aria-hidden="true" /> {t("All lyrics")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-lg">
@@ -134,14 +136,15 @@ function AllLyrics({ answer, current }: { answer: Answer; current: number }) {
 }
 
 function Credit({ answer }: { answer: Answer }) {
+  const t = useT();
   if (answer.source !== "lrclib") return null;
   return (
     <p className="mt-3 text-xs text-muted">
-      Lyrics from{" "}
+      {t("Lyrics from")}{" "}
       <a href="https://lrclib.net" target="_blank" rel="noreferrer" className="underline underline-offset-2">
         LRCLIB
       </a>
-      . They may not match this recording exactly.
+      {t(". They may not match this recording exactly.")}
     </p>
   );
 }
@@ -152,6 +155,7 @@ function Credit({ answer }: { answer: Answer }) {
  * station has no words for.
  */
 export function LiveLyrics({ className }: { className?: string }) {
+  const t = useT();
   const { features } = usePlayer();
   const answer = useSongLyrics();
   const [hidden, setHidden] = useState(() => readNumber(HIDDEN_KEY, 0) === 1);
@@ -174,33 +178,33 @@ export function LiveLyrics({ className }: { className?: string }) {
   };
 
   return (
-    <section aria-label="Lyrics" className={cn("rounded-2xl border border-border bg-surface/60 p-4 text-left backdrop-blur-sm", className)}>
+    <section aria-label={t("Lyrics")} className={cn("rounded-2xl border border-border bg-surface/60 p-4 text-left backdrop-blur-sm", className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Lyrics</h2>
+        <h2 className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">{t("Lyrics")}</h2>
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {timed && !hidden && (
-            <span className="flex items-center gap-0.5 text-xs text-muted" role="group" aria-label="Timing">
-              <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Show the words earlier" onClick={() => nudge(-STEP_S)}>
+            <span className="flex items-center gap-0.5 text-xs text-muted" role="group" aria-label={t("Timing")}>
+              <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t("Show the words earlier")} onClick={() => nudge(-STEP_S)}>
                 <Minus aria-hidden="true" />
               </Button>
               <span className="w-12 text-center tabular-nums" aria-live="polite">
                 {adjust > 0 ? `+${adjust}` : adjust}s
               </span>
-              <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Show the words later" onClick={() => nudge(STEP_S)}>
+              <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t("Show the words later")} onClick={() => nudge(STEP_S)}>
                 <Plus aria-hidden="true" />
               </Button>
             </span>
           )}
           {!hidden && <AllLyrics answer={answer} current={current} />}
           <Button type="button" variant="ghost" size="sm" className="h-9 px-2.5 text-xs" aria-expanded={!hidden} onClick={toggle}>
-            {hidden ? "Show" : "Hide"}
+            {hidden ? t("Show") : t("Hide")}
           </Button>
         </div>
       </div>
 
       {!hidden &&
         (answer.instrumental && !answer.text ? (
-          <p className="mt-2 text-sm text-muted">Instrumental: no words to sing along to.</p>
+          <p className="mt-2 text-sm text-muted">{t("Instrumental: no words to sing along to.")}</p>
         ) : timed ? (
           // Screen readers get the whole text from "All lyrics": a line changing every few seconds would talk over the music.
           <div className="mt-2 grid gap-1 motion-safe:transition-all" aria-hidden="true">
@@ -215,7 +219,7 @@ export function LiveLyrics({ className }: { className?: string }) {
             {answer.text}
           </p>
         ))}
-      {!hidden && timed && <p className="mt-2 text-xs text-muted">Words a little early or late? Use − and + to match what you hear.</p>}
+      {!hidden && timed && <p className="mt-2 text-xs text-muted">{t("Words a little early or late? Use − and + to match what you hear.")}</p>}
       {!hidden && <Credit answer={answer} />}
     </section>
   );

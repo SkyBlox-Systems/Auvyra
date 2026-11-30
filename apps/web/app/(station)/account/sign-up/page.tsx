@@ -7,10 +7,15 @@ import { accountBenefits } from "@/lib/account-benefits";
 import { getCurrentListener } from "@/lib/listener-session";
 import { getPublicSite } from "@/lib/public-site";
 import { isEmailReady } from "@/lib/services/email";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Create an account", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Create an account"), robots: { index: false } };
+}
 
 export default async function SignUpPage() {
+  const t = await getT();
   const { db, station, config } = await getPublicSite();
   if (!config.features.accounts) notFound();
   if (await getCurrentListener()) redirect("/account");
@@ -20,13 +25,13 @@ export default async function SignUpPage() {
     <AccountShell
       stationName={station.name}
       title="Create an account"
-      description={`It's free, and takes less than a minute. Save what you love on ${station.name}.`}
+      description={t("It's free, and takes less than a minute. Save what you love on {station}.", { station: station.name })}
       benefits={accountBenefits(config.features)}
       footer={
         <>
-          Already have an account?{" "}
+          {t("Already have an account?")}{" "}
           <Link href="/account/sign-in" className="text-secondary hover:underline">
-            Sign in
+            {t("Sign in")}
           </Link>
         </>
       }

@@ -9,12 +9,14 @@ import { EmptyNote, PageBody, PageHero, RailSection, SongGrid, type ListedSong }
 import { getPublicRecentSongs } from "@/lib/azuracast";
 import { formatDate } from "@/lib/format";
 import { getPublicSite, pageMetadata, queryText, sitePage, type SearchParams } from "@/lib/public-site";
+import { getT } from "@/lib/i18n/server";
 
 export const generateMetadata = pageMetadata("recently-played", "Recently Played");
 
 const PER_PAGE = 48;
 
 export default async function PublicRecentlyPlayedPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const t = await getT();
   const { db, station, config } = await getPublicSite();
   const settings = sitePage(config, "recently-played");
   const params = await searchParams;
@@ -47,14 +49,14 @@ export default async function PublicRecentlyPlayedPage({ searchParams }: { searc
       <PageHero eyebrow={station.name} title={settings.title || "Recently played"} description={settings.description || "Heard something you liked? Here is what we have been playing."}>
         <NowPlayingChip />
         <form action="/recently-played" className="mt-5 flex max-w-2xl flex-wrap gap-2">
-          <Input name="q" type="search" defaultValue={query} placeholder="Song or artist" aria-label="Search played songs" className="min-w-40 flex-1 bg-surface/80" />
-          <Input name="date" type="date" defaultValue={on ? date : ""} aria-label="Played on" className="w-auto bg-surface/80" />
+          <Input name="q" type="search" defaultValue={query} placeholder={t("Song or artist")} aria-label={t("Search played songs")} className="min-w-40 flex-1 bg-surface/80" />
+          <Input name="date" type="date" defaultValue={on ? date : ""} aria-label={t("Played on")} className="w-auto bg-surface/80" />
           <Button type="submit">
-            <Search aria-hidden="true" /> Search
+            <Search aria-hidden="true" /> {t("Search")}
           </Button>
           {filtering && (
             <Button asChild variant="ghost">
-              <Link href="/recently-played">Clear</Link>
+              <Link href="/recently-played">{t("Clear")}</Link>
             </Button>
           )}
         </form>

@@ -5,9 +5,11 @@ import { CircleCheck } from "lucide-react";
 import { useState, useTransition } from "react";
 import { confirmSubscriptionAction, unsubscribeAction } from "@/app/(station)/newsletter/actions";
 import type { FormResult } from "@/lib/forms";
+import { useT } from "@/components/station/i18n";
 
 /** A button rather than acting on the link alone, because mail scanners follow every link. */
 export function NewsletterLinkButton({ action, id, token, label }: { action: "confirm" | "unsubscribe"; id: string; token: string; label: string }) {
+  const t = useT();
   const [result, setResult] = useState<FormResult | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -31,7 +33,7 @@ export function NewsletterLinkButton({ action, id, token, label }: { action: "co
         disabled={pending}
         onClick={() => startTransition(async () => setResult(await (action === "confirm" ? confirmSubscriptionAction : unsubscribeAction)(id, token)))}
       >
-        {pending ? "One moment…" : label}
+        {pending ? t("One moment…") : label}
       </Button>
     </div>
   );

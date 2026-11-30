@@ -8,6 +8,8 @@ import { sanitizeRichText } from "@/lib/sanitize";
 import { blockName, isWithinDates, youtubeId, type Block, type BlockStyle } from "@/lib/site-config";
 import { Countdown } from "./community";
 import { Widget } from "./widgets";
+import type { Translate } from "@/lib/i18n/languages";
+import { getI18n } from "@/lib/i18n/server";
 
 function SiteAnchor({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
   return href.startsWith("/") ? (
@@ -76,7 +78,7 @@ async function EmbedFrame({ html, title, height, editing }: { html: string; titl
   );
 }
 
-const BlockContent = ({ block, editing, inverted }: { block: Block; editing: boolean; inverted: boolean }): ReactNode => {
+const BlockContent = ({ block, editing, inverted, t }: { block: Block; editing: boolean; inverted: boolean; t: Translate }): ReactNode => {
   switch (block.type) {
     case "hero":
       return (
@@ -149,7 +151,7 @@ const BlockContent = ({ block, editing, inverted }: { block: Block; editing: boo
           {block.heading && <BlockHeading>{block.heading}</BlockHeading>}
           <iframe
             src={`https://www.youtube-nocookie.com/embed/${id}`}
-            title={block.heading || "Video"}
+            title={block.heading || t("Video")}
             loading="lazy"
             allow="encrypted-media; picture-in-picture"
             allowFullScreen
@@ -276,7 +278,7 @@ const BlockContent = ({ block, editing, inverted }: { block: Block; editing: boo
               <li key={index} className={cn("site-card grid content-start gap-2 rounded-lg border bg-surface p-5 text-left text-foreground", plan.highlight ? "border-primary" : "border-border")}>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display font-semibold tracking-tight">{plan.name}</h3>
-                  {plan.highlight && <Badge variant="primary">Popular</Badge>}
+                  {plan.highlight && <Badge variant="primary">{t("Popular")}</Badge>}
                 </div>
                 <p className="font-display text-3xl font-semibold tracking-tight">{plan.price}</p>
                 <ul className="grid gap-1 text-sm text-muted">
@@ -315,12 +317,12 @@ const BlockContent = ({ block, editing, inverted }: { block: Block; editing: boo
           )}
           {goal.show && goal.target > 0 && (
             <div className="grid gap-1.5 text-left">
-              <div role="progressbar" aria-label={goal.note || "Fundraising goal"} aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={Math.min(goal.raised, goal.target)} className="h-3 overflow-hidden rounded-full bg-foreground/10">
+              <div role="progressbar" aria-label={goal.note || t("Fundraising goal")} aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={Math.min(goal.raised, goal.target)} className="h-3 overflow-hidden rounded-full bg-foreground/10">
                 <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
               </div>
               <p className="flex flex-wrap justify-between gap-2 text-sm">
                 <span>
-                  <strong className="font-display text-lg tabular-nums">{money(goal.raised)}</strong> of {money(goal.target)}
+                  <strong className="font-display text-lg tabular-nums">{money(goal.raised)}</strong> {t("of {target}", { target: money(goal.target) })}
                 </span>
                 {goal.note && <span className="opacity-80">{goal.note}</span>}
               </p>
@@ -371,7 +373,7 @@ const BlockContent = ({ block, editing, inverted }: { block: Block; editing: boo
           {block.heading && <BlockHeading>{block.heading}</BlockHeading>}
           <iframe
             src={`https://www.google.com/maps?q=${encodeURIComponent(block.query)}&output=embed`}
-            title={block.heading || `Map of ${block.query}`}
+            title={block.heading || t("Map of {place}", { place: block.query })}
             loading="lazy"
             referrerPolicy="no-referrer"
             className={cn("aspect-video w-full rounded-lg border border-border", editing && "pointer-events-none")}
@@ -383,7 +385,7 @@ const BlockContent = ({ block, editing, inverted }: { block: Block; editing: boo
       return (
         <section>
           {block.heading && <BlockHeading>{block.heading}</BlockHeading>}
-          <EmbedFrame html={block.html} title={block.heading || "Embedded content"} height={block.height} editing={editing} />
+          <EmbedFrame html={block.html} title={block.heading || t("Embedded content")} height={block.height} editing={editing} />
         </section>
       );
     case "divider":
@@ -416,12 +418,13 @@ function frameStyle(style: BlockStyle): CSSProperties {
 export const hideClass = (hideOn: BlockStyle["hideOn"]) => (hideOn === "phone" ? "max-md:hidden" : hideOn === "desktop" ? "md:hidden" : "");
 
 /** A block a station wrote itself. Everything here renders as text, never as HTML, except sanitized rich text. */
-export function BlockView({ block, editing = false, fullWidth = false }: { block: Block; editing?: boolean; fullWidth?: boolean }) {
+export async function BlockView({ block, editing = false, fullWidth = false }: { block: Block; editing?: boolean; fullWidth?: boolean }) {
+  const { t } = await getI18n();
   const { style } = block;
   if (!editing && !isWithinDates(style.showFrom, style.showUntil)) return null;
   const inverted = style.background === "primary" || style.background === "accent" || Boolean(style.imageUrl) || style.background === "custom";
   const framed = style.background !== "none" || Boolean(style.imageUrl);
-  const content = <BlockContent block={block} editing={editing} inverted={inverted} />;
+  const content = <BlockContent block={block} editing={editing} inverted={inverted} t={t} />;
 
   return (
     <div

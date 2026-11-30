@@ -38,6 +38,7 @@ export const appearanceInputSchema = z.object({
   footerCopyright: siteConfigSchema.shape.footerCopyright,
   footerShowMenu: siteConfigSchema.shape.footerShowMenu,
   footerLinks: siteConfigSchema.shape.footerLinks,
+  language: siteConfigSchema.shape.language,
   pages: siteConfigSchema.shape.pages,
   features: siteConfigSchema.shape.features,
   savedSections: siteConfigSchema.shape.savedSections,

@@ -1,10 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { STATION_TABLE_SCHEMAS, type DatabaseAdapter, type RecordKind, type Setting, type Station, type StationTable, type User } from "@auvyra/database";
 import { z } from "zod";
 import { can } from "../auth/permissions";
 import { SITE_DRAFT_KEY } from "../site-config";
-import { detectImageType, MAX_UPLOAD_BYTES, uploadsDirectory } from "./media";
+import { detectImageType, MAX_UPLOAD_BYTES, readStored, saveStored } from "./media";
 import { clearLiveHosts } from "./live-host";
 
 const FORMAT = "auvyra-station-export";
@@ -42,7 +40,6 @@ async function everyRow(db: DatabaseAdapter, table: StationTable, stationId: str
   }
 }
 
-const storedFile = (storedName: string) => path.join(/*turbopackIgnore: true*/ uploadsDirectory(), storedName);
 
 /**
  * One file with everything a station needs on another server or database engine.
@@ -68,7 +65,8 @@ export async function buildStationExport(db: DatabaseAdapter, station: Station, 
   let mediaLeftOut = 0;
   for (const asset of tables.mediaAssets ?? []) {
     const storedName = String(asset.storedName);
-    const bytes = await readFile(storedFile(storedName)).catch(() => null);
+    // From the server or the station's S3-compatible storage, wherever the picture is kept.
+    const bytes = await readStored(db, station.id, storedName).catch(() => null);
     if (!bytes) continue;
     if (mediaBytes + bytes.byteLength > MOST_MEDIA_BYTES) {
       mediaLeftOut += 1;
@@ -214,15 +212,16 @@ export async function previewImport(file: StationFile, stationId: string): Promi
 }
 
 async function restoreImages(db: DatabaseAdapter, file: StationFile, rows: Record<string, unknown>[]) {
-  const directory = uploadsDirectory();
-  await mkdir(directory, { recursive: true });
-  const known = new Set(rows.map((row) => String(row.storedName)));
+  const known = new Map(rows.map((row) => [String(row.storedName), String(row.stationId)]));
   for (const { storedName, data } of file.media) {
     // Only a name that passed the database schema, which refuses anything like a path.
-    if (!known.has(storedName)) continue;
+    const stationId = known.get(storedName);
+    if (!stationId) continue;
     const bytes = Buffer.from(data, "base64");
-    if (bytes.byteLength > MAX_UPLOAD_BYTES || !detectImageType(bytes)) continue;
-    await writeFile(storedFile(storedName), bytes, { flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
+    const type = bytes.byteLength <= MAX_UPLOAD_BYTES ? detectImageType(bytes) : null;
+    if (!type) continue;
+    // Into the station's S3-compatible storage when its Media Library uses it, or onto the server.
+    await saveStored(db, stationId, storedName, bytes, type.mimeType).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error;
     });
   }

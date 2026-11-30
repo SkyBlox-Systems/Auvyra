@@ -7,6 +7,7 @@ import { EmptyNote, PageBody, PageHero, RailSection } from "@/components/station
 import { formatDate, formatTime } from "@/lib/format";
 import { getPublicSite, pageMetadata, sitePage } from "@/lib/public-site";
 import { eventData } from "@/lib/services/community";
+import { getI18n } from "@/lib/i18n/server";
 
 export const generateMetadata = pageMetadata("search", "Search");
 
@@ -20,6 +21,7 @@ interface Result {
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { t, language } = await getI18n();
   const { db, station, config } = await getPublicSite();
   if (!config.features.search) notFound();
   const settings = sitePage(config, "search");
@@ -43,7 +45,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     groups.push(
       { title: "Shows", icon: Radio, results: shows.filter((show) => matches(show.name)).slice(0, LIMIT).map((show) => ({ key: show.id, href: `/shows/${show.slug}`, title: show.name, note: show.description })) },
       { title: "Presenters", icon: Mic2, results: presenters.items.filter((item) => item.status !== "inactive" && matches(item.name)).slice(0, LIMIT).map((item) => ({ key: item.id, href: `/presenters/${item.slug}`, title: item.name })) },
-      { title: "News", icon: Newspaper, results: news.items.map((item) => ({ key: item.id, href: `/news/${item.slug}`, title: item.title, note: item.publishedAt ? formatDate(item.publishedAt, timezone) : undefined })) },
+      { title: "News", icon: Newspaper, results: news.items.map((item) => ({ key: item.id, href: `/news/${item.slug}`, title: item.title, note: item.publishedAt ? formatDate(item.publishedAt, timezone, language) : undefined })) },
       { title: "Articles", icon: PenLine, results: articles.items.map((item) => ({ key: item.id, href: `/articles/${item.slug}`, title: item.title, note: item.excerpt ?? undefined })) },
       { title: "Pages", icon: FileText, results: pages.items.map((item) => ({ key: item.id, href: `/${item.slug}`, title: item.title })) },
       {
@@ -52,11 +54,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         results: (events?.items ?? [])
           .flatMap((record) => {
             const event = eventData(record);
-            return event && matches(event.title) ? [{ key: record.id, href: `/events/${record.value}`, title: event.title, note: formatDate(new Date(event.startsAt), timezone) }] : [];
+            return event && matches(event.title) ? [{ key: record.id, href: `/events/${record.value}`, title: event.title, note: formatDate(new Date(event.startsAt), timezone, language) }] : [];
           })
           .slice(0, LIMIT),
       },
-      { title: "Songs we played", icon: Disc3, results: plays.items.map((play) => ({ key: play.id, href: `/recently-played?q=${encodeURIComponent(play.title)}`, title: play.title, note: `${play.artist} · ${formatDate(play.playedAt, timezone)}, ${formatTime(play.playedAt, timezone)}` })) },
+      { title: "Songs we played", icon: Disc3, results: plays.items.map((play) => ({ key: play.id, href: `/recently-played?q=${encodeURIComponent(play.title)}`, title: play.title, note: `${play.artist} · ${formatDate(play.playedAt, timezone, language)}, ${formatTime(play.playedAt, timezone, language)}` })) },
     );
   }
   const found = groups.filter((group) => group.results.length > 0);
@@ -65,15 +67,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     <>
       <PageHero eyebrow={station.name} title={settings.title || "Search"} description={settings.description || "Find shows, presenters, news and songs."}>
         <form action="/search" className="mt-5 flex max-w-xl gap-2">
-          <Input name="q" type="search" defaultValue={query} placeholder="What are you looking for?" aria-label="Search the site" className="bg-surface/80" />
+          <Input name="q" type="search" defaultValue={query} placeholder={t("What are you looking for?")} aria-label={t("Search the site")} className="bg-surface/80" />
           <Button type="submit">
-            <Search aria-hidden="true" /> Search
+            <Search aria-hidden="true" /> {t("Search")}
           </Button>
         </form>
       </PageHero>
       <PageBlocks blocks={settings.blocks} place="above" />
       <PageBody className="site-stack">
-        {query && found.length === 0 && <EmptyNote>Nothing matched &quot;{query}&quot;.</EmptyNote>}
+        {query && found.length === 0 && <EmptyNote>{t("Nothing matched “{query}”.", { query })}</EmptyNote>}
         {found.map((group) => (
           <RailSection key={group.title} title={group.title} icon={group.icon}>
             <ul className="grid gap-1.5">

@@ -3,6 +3,7 @@
 # Run `node scripts/generate-env.mjs` first. See the MySQL Setup docs.
 services:
   web:
+    image: ghcr.io/skyblox-systems/auvyra:1.1.0
     build: .
     restart: unless-stopped
     depends_on:

@@ -10,3 +10,4 @@
 !.env.example
 *.md
 !TRADEMARKS.md
+!CHANGELOG.md

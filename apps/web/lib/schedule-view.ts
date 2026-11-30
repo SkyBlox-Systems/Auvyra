@@ -65,7 +65,8 @@ function assignLanes(blocks: Omit<DayBlock, "lane" | "laneCount">[]): DayBlock[]
  * Lays occurrences onto the seven days from `monday`, in the station's zone.
  * Overlapping shows share a day's width side by side.
  */
-export function layoutWeek(occurrences: ShowOccurrence[], monday: DateTime, zone: string, now = new Date()): WeekDay[] {
+/** `locale` names the days in the station's language on its public website. */
+export function layoutWeek(occurrences: ShowOccurrence[], monday: DateTime, zone: string, now = new Date(), locale = "en"): WeekDay[] {
   const today = DateTime.fromJSDate(now, { zone }).toISODate();
 
   return Array.from({ length: 7 }, (_, index) => {
@@ -97,7 +98,7 @@ export function layoutWeek(occurrences: ShowOccurrence[], monday: DateTime, zone
     });
     return {
       date: dayStart.toISODate()!,
-      label: dayStart.toFormat("ccc d"),
+      label: dayStart.setLocale(locale).toFormat("ccc d"),
       isToday: dayStart.toISODate() === today,
       blocks: assignLanes(blocks),
     };

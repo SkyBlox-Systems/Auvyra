@@ -198,12 +198,21 @@ fi
   mkdir -p "$REPO/$(dirname "$path")" && cp -f "$SRC/$path" "$REPO/$path"
 done
 
-# ---- 2. Build while the old version keeps running -----------------------------------------------------
-step "Building $WANT. The site stays up while this runs."
-if ! compose build web >> "$LOG" 2>&1; then
-  restore_code
-  finish failed "Version $WANT didn't build, so the site was left on $FROM. The log below says why."
-  exit 0
+# ---- 2. Get the new image while the old version keeps running -----------------------------------------
+# A release's Compose file names its ready-made image, which is downloaded. Without one (a copy built
+# from main), or if the download fails, it's built from the new code here instead.
+got_image=0
+if compose config 2>/dev/null | grep -q 'image: ghcr.io/skyblox-systems/auvyra:'; then
+  step "Downloading $WANT. The site stays up while this runs."
+  if compose pull web >> "$LOG" 2>&1; then got_image=1; else log "The ready-made image couldn't be downloaded, so it will be built here."; fi
+fi
+if [ "$got_image" != 1 ]; then
+  step "Building $WANT. The site stays up while this runs."
+  if ! compose build web >> "$LOG" 2>&1; then
+    restore_code
+    finish failed "Version $WANT didn't build, so the site was left on $FROM. The log below says why."
+    exit 0
+  fi
 fi
 
 # ---- 3. Back up the database ---------------------------------------------------------------------------

@@ -10,9 +10,11 @@ import { AudioBars } from "./audio-bars";
 import { LocalTime } from "./community";
 import { FoldList } from "./fold-list";
 import { FindSong, SongMenu } from "./track-actions";
+import { getI18n, getT } from "@/lib/i18n/server";
 
 /** The band at the top of every inner page. Its bars keep moving with the music. */
-export function PageHero({ eyebrow, title, description, children }: { eyebrow?: string; title: string; description?: string | null; children?: ReactNode }) {
+export async function PageHero({ eyebrow, title, description, children }: { eyebrow?: string; title: string; description?: string | null; children?: ReactNode }) {
+  const t = await getT();
   return (
     <section className="relative overflow-hidden border-b border-border">
       <div
@@ -22,8 +24,8 @@ export function PageHero({ eyebrow, title, description, children }: { eyebrow?: 
       <AudioBars className="absolute inset-x-0 bottom-0 h-full opacity-15 mask-t-from-0% mask-t-to-75%" />
       <div className="animate-rise-in relative mx-auto site-width px-4 py-10 sm:px-8 sm:py-14">
         {eyebrow && <p className="mb-2 text-xs font-medium tracking-[0.12em] text-secondary uppercase">{eyebrow}</p>}
-        <h1 className="font-display text-4xl font-semibold tracking-tight wrap-anywhere sm:text-6xl">{title}</h1>
-        {description && <p className="mt-3 max-w-2xl text-lg text-muted">{description}</p>}
+        <h1 className="font-display text-4xl font-semibold tracking-tight wrap-anywhere sm:text-6xl">{t(title)}</h1>
+        {description && <p className="mt-3 max-w-2xl text-lg text-muted">{t(description)}</p>}
         {children}
       </div>
     </section>
@@ -35,7 +37,7 @@ export function PageBody({ children, className }: { children: ReactNode; classNa
 }
 
 /** A section heading trailing into a dashed rule, used down every page. */
-export function RailSection({
+export async function RailSection({
   title,
   icon: Icon,
   href,
@@ -48,15 +50,16 @@ export function RailSection({
   linkLabel?: string;
   children: ReactNode;
 }) {
+  const t = await getT();
   return (
     <section>
       <div className="rail-heading mb-4 flex items-center gap-3">
         <Icon className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <h2 className="rail-title font-display text-sm font-semibold tracking-[0.12em] text-foreground uppercase">{title}</h2>
+        <h2 className="rail-title font-display text-sm font-semibold tracking-[0.12em] text-foreground uppercase">{t(title)}</h2>
         <span className="rail-rule h-px min-w-4 flex-1 border-t border-dashed border-primary/40" />
         {href && (
           <Link href={href} className="shrink-0 text-xs text-muted underline-offset-4 hover:text-foreground hover:underline">
-            {linkLabel}
+            {linkLabel && t(linkLabel)}
           </Link>
         )}
       </div>
@@ -65,8 +68,10 @@ export function RailSection({
   );
 }
 
-export function EmptyNote({ children }: { children: ReactNode }) {
-  return <p className="text-muted">{children}</p>;
+export async function EmptyNote({ children }: { children: ReactNode }) {
+  const t = await getT();
+  // Plain text is the page's own wording, so it's translated. Anything else is shown as it is.
+  return <p className="text-muted">{typeof children === "string" ? t(children) : children}</p>;
 }
 
 function ShowAvatar({ url }: { url: string | null }) {
@@ -92,7 +97,8 @@ function ShowName({ show, className }: { show: ScheduledShow; className: string 
 }
 
 /** The now, next and later row. */
-export function OnAirStrip({ current, upcoming, timezone }: { current: ScheduledShow | null; upcoming: ScheduledShow[]; timezone: string }) {
+export async function OnAirStrip({ current, upcoming, timezone }: { current: ScheduledShow | null; upcoming: ScheduledShow[]; timezone: string }) {
+  const { t, language } = await getI18n();
   const shows = [
     ...(current ? [{ label: "Current show", show: current }] : []),
     ...upcoming.map((show, index) => ({ label: index === 0 ? "Up next" : "Later", show })),
@@ -107,10 +113,10 @@ export function OnAirStrip({ current, upcoming, timezone }: { current: Scheduled
         >
           <ShowAvatar url={show.presenterPhotoUrl ?? show.artworkUrl} />
           <div className="min-w-0">
-            <p className="text-xs font-medium tracking-[0.12em] text-muted uppercase">{label}</p>
+            <p className="text-xs font-medium tracking-[0.12em] text-muted uppercase">{t(label)}</p>
             <ShowName show={show} className="truncate font-display text-sm font-semibold" />
             <p className="truncate text-xs text-muted tabular-nums">
-              {show === current ? `Until ${formatTime(show.endsAt, timezone)}` : `${formatDate(show.startsAt, timezone)}, ${formatTime(show.startsAt, timezone)}`}
+              {show === current ? t("Until {time}", { time: formatTime(show.endsAt, timezone, language) }) : `${formatDate(show.startsAt, timezone, language)}, ${formatTime(show.startsAt, timezone, language)}`}
               <LocalTime iso={(show === current ? show.endsAt : show.startsAt).toISOString()} timezone={timezone} />
             </p>
           </div>
@@ -120,9 +126,10 @@ export function OnAirStrip({ current, upcoming, timezone }: { current: Scheduled
   );
 }
 
-export function ComingUpList({ shows, timezone }: { shows: ScheduledShow[]; timezone: string }) {
+export async function ComingUpList({ shows, timezone }: { shows: ScheduledShow[]; timezone: string }) {
+  const { t, language } = await getI18n();
   return (
-    <ol aria-label="Later this week" className="grid grid-cols-1 gap-2">
+    <ol aria-label={t("Later this week")} className="grid grid-cols-1 gap-2">
       {shows.map((show) => (
         <li key={`${show.showId}-${show.date}`} className="flex items-center overflow-hidden site-card rounded-lg border border-border bg-surface">
           {show.artworkUrl && (
@@ -132,7 +139,7 @@ export function ComingUpList({ shows, timezone }: { shows: ScheduledShow[]; time
           <div className="min-w-0 flex-1 px-3 py-2">
             <ShowName show={show} className="truncate font-display text-sm font-semibold" />
             <p className="truncate text-xs text-muted tabular-nums">
-              {formatDate(show.startsAt, timezone)}, {formatTime(show.startsAt, timezone)}
+              {formatDate(show.startsAt, timezone, language)}, {formatTime(show.startsAt, timezone, language)}
               <LocalTime iso={show.startsAt.toISOString()} timezone={timezone} />
               {show.presenterNames && ` · ${show.presenterNames}`}
             </p>
@@ -154,10 +161,11 @@ function SongArt({ art, className }: { art: string | null; className: string }) 
   );
 }
 
-export function SongRail({ songs }: { songs: RecentSong[] }) {
+export async function SongRail({ songs }: { songs: RecentSong[] }) {
+  const t = await getT();
   return (
     <FoldList
-      label="Recently played tracks"
+      label={t("Recently played tracks")}
       className="grid grid-cols-1 gap-0.5"
       items={songs.map((song) => ({
         key: song.id,
@@ -166,7 +174,7 @@ export function SongRail({ songs }: { songs: RecentSong[] }) {
             <SongArt art={song.art} className="size-12 rounded-md" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{song.title}</span>
-              <span className="block truncate text-xs text-muted">{song.artist || "Unknown artist"}</span>
+              <span className="block truncate text-xs text-muted">{song.artist || t("Unknown artist")}</span>
             </span>
           </SongMenu>
         ),
@@ -178,7 +186,8 @@ export function SongRail({ songs }: { songs: RecentSong[] }) {
 /** A played track, from AzuraCast's short history or Auvyra's own log. */
 export type ListedSong = Pick<RecentSong, "title" | "artist" | "art" | "playedAt"> & { id: string | number };
 
-export function SongGrid({ songs, timezone }: { songs: ListedSong[]; timezone: string }) {
+export async function SongGrid({ songs, timezone }: { songs: ListedSong[]; timezone: string }) {
+  const { language } = await getI18n();
   return (
     <ol className="grid grid-cols-1 gap-2 md:grid-cols-2">
       {songs.map((song) => {
@@ -191,7 +200,7 @@ export function SongGrid({ songs, timezone }: { songs: ListedSong[]; timezone: s
               <span className="block truncate text-sm text-muted">{song.artist}</span>
             </span>
             <time dateTime={playedAt.toISOString()} className="shrink-0 pr-1 text-xs text-muted tabular-nums">
-              {formatTime(playedAt, timezone)}
+              {formatTime(playedAt, timezone, language)}
             </time>
             <span className="pr-2">
               <FindSong artist={song.artist} title={song.title} />
@@ -225,7 +234,8 @@ export function TopTrackList({ tracks, compact = false }: { tracks: TopTrack[]; 
 }
 
 /** The song log's chart. Numbers come from Auvyra's own count of what went out. */
-export function PlayedTrackList({ tracks }: { tracks: PlayedTrack[] }) {
+export async function PlayedTrackList({ tracks }: { tracks: PlayedTrack[] }) {
+  const t = await getT();
   return (
     <ol className="grid grid-cols-1 gap-2 md:grid-cols-2">
       {tracks.map((track, index) => (
@@ -237,7 +247,7 @@ export function PlayedTrackList({ tracks }: { tracks: PlayedTrack[] }) {
             <span className="block truncate text-xs text-muted">{track.artist}</span>
           </span>
           <span className="shrink-0 text-xs text-muted tabular-nums">
-            {track.plays} {track.plays === 1 ? "play" : "plays"}
+            {track.plays === 1 ? t("1 play") : t("{count} plays", { count: track.plays })}
           </span>
           <FindSong artist={track.artist} title={track.title} />
         </li>
@@ -246,7 +256,8 @@ export function PlayedTrackList({ tracks }: { tracks: PlayedTrack[] }) {
   );
 }
 
-export function ArtistList({ artists }: { artists: PlayedArtist[] }) {
+export async function ArtistList({ artists }: { artists: PlayedArtist[] }) {
+  const t = await getT();
   return (
     <ol className="grid grid-cols-1 gap-2 md:grid-cols-2">
       {artists.map((artist, index) => (
@@ -254,7 +265,7 @@ export function ArtistList({ artists }: { artists: PlayedArtist[] }) {
           <span className="w-6 shrink-0 text-center font-display font-semibold text-secondary tabular-nums">{index + 1}</span>
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{artist.artist}</span>
           <span className="shrink-0 text-xs text-muted tabular-nums">
-            {artist.plays} {artist.plays === 1 ? "play" : "plays"}
+            {artist.plays === 1 ? t("1 play") : t("{count} plays", { count: artist.plays })}
           </span>
         </li>
       ))}
@@ -314,10 +325,11 @@ export function PostMosaic({ posts }: { posts: PostSummary[] }) {
   );
 }
 
-function PostDate({ date, timezone }: { date: Date | null; timezone: string }) {
+async function PostDate({ date, timezone }: { date: Date | null; timezone: string }) {
+  const { language } = await getI18n();
   return date ? (
     <time dateTime={date.toISOString()} className="mt-2 block text-xs text-muted">
-      {formatDate(date, timezone)}
+      {formatDate(date, timezone, language)}
     </time>
   ) : null;
 }
@@ -382,7 +394,8 @@ export function PresenterGrid({ presenters }: { presenters: { id: string; slug: 
   );
 }
 
-export function PresenterCards({ presenters, onAirIds = [] }: { presenters: { id: string; slug: string; name: string; bio: string; photoUrl: string | null }[]; onAirIds?: string[] }) {
+export async function PresenterCards({ presenters, onAirIds = [] }: { presenters: { id: string; slug: string; name: string; bio: string; photoUrl: string | null }[]; onAirIds?: string[] }) {
+  const t = await getT();
   return (
     <ul className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
       {presenters.map((presenter) => (
@@ -391,7 +404,7 @@ export function PresenterCards({ presenters, onAirIds = [] }: { presenters: { id
             <div className="relative overflow-hidden">
               {onAirIds.includes(presenter.id) && (
                 <Badge variant="primary" className="absolute top-2 left-2 z-10">
-                  On air now
+                  {t("On air now")}
                 </Badge>
               )}
               {presenter.photoUrl ? (

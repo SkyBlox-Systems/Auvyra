@@ -15,8 +15,10 @@ import { ContactForm } from "./contact-form";
 import { LiveChat } from "./live-chat";
 import { NowPlayingCard } from "./player-controls";
 import { EmptyNote, PostMosaic, PresenterGrid, RailSection, SongRail, TopTrackList } from "./sections";
+import { getI18n, getT } from "@/lib/i18n/server";
 
-export function EventCard({ record, timezone }: { record: StationRecord; timezone: string }) {
+export async function EventCard({ record, timezone }: { record: StationRecord; timezone: string }) {
+  const { language } = await getI18n();
   const event = eventData(record);
   if (!event) return null;
   const starts = new Date(event.startsAt);
@@ -24,14 +26,14 @@ export function EventCard({ record, timezone }: { record: StationRecord; timezon
     <Link href={`/events/${record.value}`} className="site-card group flex items-stretch overflow-hidden rounded-lg border border-border bg-surface transition-colors hover:border-primary/60">
       <span className="grid w-16 shrink-0 place-items-center bg-primary/15 py-2 text-center">
         <span>
-          <span className="block text-xs tracking-wide text-secondary uppercase">{new Intl.DateTimeFormat("en", { month: "short", timeZone: timezone }).format(starts)}</span>
-          <span className="block font-display text-2xl leading-tight font-semibold tabular-nums">{new Intl.DateTimeFormat("en", { day: "numeric", timeZone: timezone }).format(starts)}</span>
+          <span className="block text-xs tracking-wide text-secondary uppercase">{new Intl.DateTimeFormat(language, { month: "short", timeZone: timezone }).format(starts)}</span>
+          <span className="block font-display text-2xl leading-tight font-semibold tabular-nums">{new Intl.DateTimeFormat(language, { day: "numeric", timeZone: timezone }).format(starts)}</span>
         </span>
       </span>
       <span className="min-w-0 flex-1 p-3">
         <span className="block truncate font-medium transition-colors group-hover:text-secondary">{event.title}</span>
         <span className="block truncate text-sm text-muted">
-          {formatTime(starts, timezone)}
+          {formatTime(starts, timezone, language)}
           {event.location && ` · ${event.location}`}
         </span>
       </span>
@@ -39,7 +41,8 @@ export function EventCard({ record, timezone }: { record: StationRecord; timezon
   );
 }
 
-export function CompetitionCard({ record }: { record: StationRecord }) {
+export async function CompetitionCard({ record }: { record: StationRecord }) {
+  const t = await getT();
   const competition = competitionData(record);
   if (!competition) return null;
   return (
@@ -52,15 +55,16 @@ export function CompetitionCard({ record }: { record: StationRecord }) {
         <span className="flex items-center gap-2 font-medium transition-colors group-hover:text-secondary">
           <Trophy className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <span className="min-w-0 truncate">{competition.title}</span>
-          {record.status === "closed" && <Badge>Closed</Badge>}
+          {record.status === "closed" && <Badge>{t("Closed")}</Badge>}
         </span>
-        {competition.prize && <span className="mt-0.5 block truncate text-sm text-muted">Win: {competition.prize}</span>}
+        {competition.prize && <span className="mt-0.5 block truncate text-sm text-muted">{t("Win: {prize}", { prize: competition.prize })}</span>}
       </span>
     </Link>
   );
 }
 
-export function ShoutoutList({ items, timezone }: { items: StationRecord[]; timezone: string }) {
+export async function ShoutoutList({ items, timezone }: { items: StationRecord[]; timezone: string }) {
+  const { language } = await getI18n();
   return (
     <ul className="grid gap-2">
       {items.flatMap((item) => {
@@ -70,7 +74,7 @@ export function ShoutoutList({ items, timezone }: { items: StationRecord[]; time
           <li key={item.id} className="site-card rounded-lg border border-border bg-surface p-3">
             <p className="text-sm wrap-anywhere whitespace-pre-line">{shoutout.message}</p>
             <p className="mt-1 text-xs text-muted">
-              {shoutout.name} · <time dateTime={item.createdAt.toISOString()} title={`${formatDate(item.createdAt, timezone)}, ${formatTime(item.createdAt, timezone)}`}>{formatRelative(item.createdAt)}</time>
+              {shoutout.name} · <time dateTime={item.createdAt.toISOString()} title={`${formatDate(item.createdAt, timezone, language)}, ${formatTime(item.createdAt, timezone, language)}`}>{formatRelative(item.createdAt, undefined, language)}</time>
             </p>
           </li>,
         ];
@@ -106,12 +110,13 @@ function Waiting({ preview, children }: { preview: boolean; children: ReactNode 
   return preview ? <p className="site-card rounded-lg border border-dashed border-border-strong p-4 text-center text-sm text-muted">{children}</p> : null;
 }
 
-function TodayRow({ start, end, name, slug, timezone, presenterNames }: { start: Date; end: Date; name: string; slug: string | undefined; timezone: string; presenterNames: string }) {
+async function TodayRow({ start, end, name, slug, timezone, presenterNames }: { start: Date; end: Date; name: string; slug: string | undefined; timezone: string; presenterNames: string }) {
+  const { t, language } = await getI18n();
   const now = new Date().getTime();
   const live = start.getTime() <= now && end.getTime() > now;
   return (
     <li className={cn("site-card flex items-center gap-3 rounded-lg border bg-surface p-3", live ? "border-primary" : "border-border")}>
-      <span className="w-12 shrink-0 font-display text-sm font-semibold tabular-nums">{formatTime(start, timezone)}</span>
+      <span className="w-12 shrink-0 font-display text-sm font-semibold tabular-nums">{formatTime(start, timezone, language)}</span>
       <span className="min-w-0 flex-1">
         {slug ? (
           <Link href={`/shows/${slug}`} className="block truncate font-medium hover:text-secondary">
@@ -122,13 +127,14 @@ function TodayRow({ start, end, name, slug, timezone, presenterNames }: { start:
         )}
         {presenterNames && <span className="block truncate text-xs text-muted">{presenterNames}</span>}
       </span>
-      {live && <Badge variant="primary">On air</Badge>}
+      {live && <Badge variant="primary">{t("On air")}</Badge>}
     </li>
   );
 }
 
 /** A live feature, usable as a homepage section or a block on any page. */
 export async function Widget({ kind, title }: { kind: WidgetKind; title?: string }) {
+  const { t } = await getI18n();
   const { db, station, config, preview } = await getPublicSite();
   const stationId = station.id;
   const timezone = station.timezone;
@@ -140,7 +146,7 @@ export async function Widget({ kind, title }: { kind: WidgetKind; title?: string
         <div className="text-center">
           <Button asChild size="lg">
             <Link href="/listen">
-              <Radio aria-hidden="true" /> Listen live
+              <Radio aria-hidden="true" /> {t("Listen live")}
             </Link>
           </Button>
         </div>
@@ -185,9 +191,9 @@ export async function Widget({ kind, title }: { kind: WidgetKind; title?: string
       if (!features.requests) return null;
       return (
         <form action="/requests" className="mx-auto flex max-w-md gap-2">
-          <Input name="q" type="search" placeholder="Song or artist" aria-label="Search songs to request" />
+          <Input name="q" type="search" placeholder={t("Song or artist")} aria-label={t("Search songs to request")} />
           <Button type="submit" variant="secondary">
-            Search
+            {t("Search")}
           </Button>
         </form>
       );

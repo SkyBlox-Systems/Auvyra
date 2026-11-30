@@ -9,6 +9,7 @@ import { PageBody } from "@/components/station/sections";
 import { formatDate, formatTime } from "@/lib/format";
 import { getPublicSite } from "@/lib/public-site";
 import { competitionData } from "@/lib/services/community";
+import { getI18n } from "@/lib/i18n/server";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -29,6 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function CompetitionPage({ params }: Props) {
+  const { t, language } = await getI18n();
   const { record, data } = await loadCompetition((await params).id);
   const { station } = await getPublicSite();
   const closesAt = data.closesAt ? new Date(data.closesAt) : null;
@@ -54,7 +56,7 @@ export default async function CompetitionPage({ params }: Props) {
         {data.description && <p className="mt-4 whitespace-pre-line text-muted">{data.description}</p>}
         {data.rules && (
           <details className="mt-6 text-sm">
-            <summary className="cursor-pointer font-medium">Rules</summary>
+            <summary className="cursor-pointer font-medium">{t("Rules")}</summary>
             <p className="mt-2 whitespace-pre-line text-muted">{data.rules}</p>
           </details>
         )}
@@ -65,25 +67,25 @@ export default async function CompetitionPage({ params }: Props) {
             {closesAt && (
               <Card className="grid gap-2 p-4">
                 <p className="flex items-center gap-2 text-sm text-muted">
-                  <Clock3 className="size-4" aria-hidden="true" /> Closes {formatDate(closesAt, station.timezone)}, {formatTime(closesAt, station.timezone)}
+                  <Clock3 className="size-4" aria-hidden="true" /> {t("Closes {date}, {time}", { date: formatDate(closesAt, station.timezone, language), time: formatTime(closesAt, station.timezone, language) })}
                 </p>
-                <Countdown target={closesAt.toISOString()} doneText="This competition has closed." />
+                <Countdown target={closesAt.toISOString()} doneText={t("This competition has closed.")} />
               </Card>
             )}
             <Card className="p-5">
-              <h2 className="mb-3 font-display text-lg font-semibold tracking-tight">Enter now</h2>
+              <h2 className="mb-3 font-display text-lg font-semibold tracking-tight">{t("Enter now")}</h2>
               <CompetitionEntryForm id={record.id} question={data.question} />
             </Card>
           </>
         ) : (
           <Card className="grid gap-2 p-5">
-            <Badge className="w-fit">Closed</Badge>
+            <Badge className="w-fit">{t("Closed")}</Badge>
             {data.winners.length > 0 ? (
               <p>
-                {data.winners.length === 1 ? "Winner" : "Winners"}: <strong>{data.winners.map((winner) => winner.name).join(", ")}</strong>
+                {data.winners.length === 1 ? t("Winner") : t("Winners")}: <strong>{data.winners.map((winner) => winner.name).join(", ")}</strong>
               </p>
             ) : (
-              <p className="text-sm text-muted">This competition has closed. Thanks for entering.</p>
+              <p className="text-sm text-muted">{t("This competition has closed. Thanks for entering.")}</p>
             )}
           </Card>
         )}

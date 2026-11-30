@@ -1,4 +1,9 @@
 FROM node:24-alpine AS build
+# Auvyra needs at least 2 GB of memory, 2 CPU cores and a 20 GB disk. A smaller server runs out of
+# memory partway through this build, so it's turned away first, with a message saying why. The same
+# check runs each time the container starts, so a ready-made image is held to it too.
+COPY scripts/check-requirements.sh /tmp/check-requirements.sh
+RUN sh /tmp/check-requirements.sh
 WORKDIR /repo
 RUN corepack enable
 COPY . .
@@ -19,8 +24,11 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 ENV UPLOADS_DIR=/data/uploads
 # /updates is shared with the updater container. A new volume copies this folder, owner and all.
 RUN mkdir -p /data/uploads /updates && chown -R node:node /data /updates
+COPY --chown=node:node scripts/check-requirements.sh ./check-requirements.sh
+# The patch notes the dashboard shows under What's New.
+COPY --chown=node:node CHANGELOG.md ./CHANGELOG.md
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
-CMD ["node", "apps/web/server.js"]
+CMD ["sh", "-c", "sh check-requirements.sh && exec node apps/web/server.js"]

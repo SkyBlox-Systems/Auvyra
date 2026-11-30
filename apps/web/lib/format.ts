@@ -16,9 +16,8 @@ export function formatDuration(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-export function formatRelative(date: Date, now = new Date()): string {
+export function formatRelative(date: Date, now = new Date(), locale = "en"): string {
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
   const units = [
     ["day", 86_400],
@@ -28,13 +27,13 @@ export function formatRelative(date: Date, now = new Date()): string {
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit);
   }
-  return "just now";
+  return locale === "en" ? "just now" : relative.format(0, "second");
 }
 
 /** With `date`, the day of the month is added, so two weeks of the same show can be told apart. */
-export function formatShowTime(startsAt: Date, endsAt: Date, timeZone: string, { date = false } = {}): string {
-  const day = new Intl.DateTimeFormat("en", { weekday: "short", ...(date ? { month: "short", day: "numeric" } : {}), timeZone }).format(startsAt);
-  const time = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone });
+export function formatShowTime(startsAt: Date, endsAt: Date, timeZone: string, { date = false, locale = "en" } = {}): string {
+  const day = new Intl.DateTimeFormat(locale, { weekday: "short", ...(date ? { month: "short", day: "numeric" } : {}), timeZone }).format(startsAt);
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone });
   return `${day}${date ? " ·" : ""} ${time.format(startsAt)}–${time.format(endsAt)}`;
 }
 
@@ -44,10 +43,11 @@ export function readingMinutes(html: string): number {
   return Math.max(1, Math.round(words / 200));
 }
 
-export function formatDate(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone }).format(date);
+/** `locale` is the station's language on its public website. The dashboard stays in English. */
+export function formatDate(date: Date, timeZone: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(date);
 }
 
-export function formatTime(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(date);
+export function formatTime(date: Date, timeZone: string, locale = "en"): string {
+  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(date);
 }

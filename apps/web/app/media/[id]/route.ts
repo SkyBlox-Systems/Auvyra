@@ -10,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const asset = await db.mediaAssets.findById((await params).id);
   if (!asset) return new NextResponse(null, { status: 404 });
   try {
-    const bytes = await readMedia(asset);
+    const bytes = await readMedia(asset, db);
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Content-Type": asset.mimeType,

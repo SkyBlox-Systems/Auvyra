@@ -11,6 +11,8 @@ import { PREVIEW_HEADER } from "./preview";
 import { loadDraft } from "./services/site";
 import { loadSiteConfig, normalizeSections, pageSettings, SITE_PAGES, type PageSettings, type SiteConfig, type SitePageKey } from "./site-config";
 import { loadSystemConfig } from "./system-config";
+import { translator } from "./i18n/languages";
+import { MESSAGES } from "./i18n/messages";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -74,7 +76,8 @@ export function pageMetadata(key: SitePageKey, title: string, description?: stri
   return async (): Promise<Metadata> => {
     const { config } = await getPublicSite();
     const settings = pageSettings(config, key);
-    return { title: settings.seoTitle || settings.title || title, description: settings.seoDescription || settings.description || description };
+    const t = translator(MESSAGES[config.language]);
+    return { title: settings.seoTitle || settings.title || t(title), description: settings.seoDescription || settings.description || (description && t(description)) };
   };
 }
 

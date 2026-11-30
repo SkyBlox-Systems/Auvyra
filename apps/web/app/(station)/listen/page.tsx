@@ -8,12 +8,14 @@ import { LiveChat } from "@/components/station/live-chat";
 import { RecentTracks } from "@/components/station/player-controls";
 import { ComingUpList, EmptyNote, OnAirStrip, RailSection } from "@/components/station/sections";
 import { getOnAir, getPublicSite, pageMetadata, sitePage } from "@/lib/public-site";
+import { getT } from "@/lib/i18n/server";
 
 export const generateMetadata = pageMetadata("listen", "Listen live");
 
 const COMING_UP_SHOWS = 6;
 
 export default async function ListenPage() {
+  const t = await getT();
   const { station, config } = await getPublicSite();
   const settings = sitePage(config, "listen");
   const onAir = await getOnAir(station.id);
@@ -21,7 +23,7 @@ export default async function ListenPage() {
 
   return (
     <>
-      <ListenStage heading={settings.title || `Listen live to ${station.name}`} />
+      <ListenStage heading={settings.title || t("Listen live to {station}", { station: station.name })} />
       <PageBlocks blocks={settings.blocks} place="above" />
       <div className="mx-auto grid site-width grid-cols-1 gap-8 px-4 py-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-8">
@@ -55,7 +57,7 @@ export default async function ListenPage() {
           {config.features.requests && (
             <RailSection title="Requests" icon={Disc3}>
               <Button asChild variant="secondary" className="w-full">
-                <Link href="/requests">Request a song</Link>
+                <Link href="/requests">{t("Request a song")}</Link>
               </Button>
             </RailSection>
           )}

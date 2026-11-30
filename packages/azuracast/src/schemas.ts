@@ -218,6 +218,26 @@ export const streamerSchema = z.object({
   is_active: z.boolean().default(true),
 });
 
+/**
+ * One live broadcast by a DJ. `recording` is there when AzuraCast recorded it ("Record Live
+ * Broadcasts" in the station's profile) and the file still exists.
+ */
+export const broadcastSchema = z.object({
+  id: z.number().int(),
+  timestampStart: z.string(),
+  timestampEnd: z.string().nullish().transform((value) => value ?? null),
+  streamer: z.object({ id: z.number().int(), streamer_username: z.string(), display_name: nullableString }).nullish().transform((value) => value ?? null),
+  recording: z
+    .object({ path: z.string(), size: z.number().nonnegative(), downloadUrl: z.string() })
+    .nullish()
+    .transform((value) => value ?? null),
+});
+
+/** A list of broadcasts, as a plain list or a page of one, depending on how it was asked for. */
+export const broadcastListSchema = z.union([broadcastSchema.array(), z.object({ rows: broadcastSchema.array() }).transform((page) => page.rows)]);
+
+export type Broadcast = z.output<typeof broadcastSchema>;
+
 /** How DJs connect: only readable with a key that may manage the station. */
 export const liveSetupSchema = z.object({
   enable_streamers: z.boolean().default(false),

@@ -9,9 +9,11 @@ import { ContentArticle } from "./content-article";
 import { JsonLd } from "./json-ld";
 import { EmptyNote, RailSection } from "./sections";
 import { ViewBeacon } from "./view-beacon";
+import { getI18n } from "@/lib/i18n/server";
 
 /** One news story or article, with everything around it that the words alone do not need. */
 export async function PostPage({ item, kind }: { item: News | Article; kind: "news" | "articles" }) {
+  const { t, language } = await getI18n();
   const { db, station, config, preview } = await getPublicSite();
   const path = `/${kind}` as const;
   const [author, recent, comments] = await Promise.all([
@@ -61,16 +63,16 @@ export async function PostPage({ item, kind }: { item: News | Article; kind: "ne
         older={older && { href: `${path}/${older.slug}`, title: older.title }}
       >
         {config.features.comments && (
-          <RailSection title={shown.length > 0 ? `Comments (${shown.length})` : "Comments"} icon={MessagesSquare}>
+          <RailSection title={shown.length > 0 ? t("Comments ({count})", { count: shown.length }) : t("Comments")} icon={MessagesSquare}>
             {shown.length === 0 ? (
-              <EmptyNote>Be the first to comment.</EmptyNote>
+              <EmptyNote>{t("Be the first to comment.")}</EmptyNote>
             ) : (
               <ul className="grid gap-2">
                 {shown.map((comment) => (
                   <li key={comment.id} className="site-card rounded-lg border border-border bg-surface p-3">
                     <p className="text-sm wrap-anywhere whitespace-pre-line">{comment.body}</p>
                     <p className="mt-1 text-xs text-muted">
-                      {comment.name} · <time dateTime={comment.createdAt.toISOString()} title={formatDate(comment.createdAt, station.timezone)}>{formatRelative(comment.createdAt)}</time>
+                      {comment.name} · <time dateTime={comment.createdAt.toISOString()} title={formatDate(comment.createdAt, station.timezone, language)}>{formatRelative(comment.createdAt, undefined, language)}</time>
                     </p>
                   </li>
                 ))}

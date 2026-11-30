@@ -4,10 +4,15 @@ import { notFound } from "next/navigation";
 import { ForgotPasswordForm } from "@/components/station/account-forms";
 import { AccountShell } from "@/components/station/account-shell";
 import { getPublicSite } from "@/lib/public-site";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Forgot your password", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Forgot your password"), robots: { index: false } };
+}
 
 export default async function ForgotPasswordPage() {
+  const t = await getT();
   const { station, config } = await getPublicSite();
   if (!config.features.accounts) notFound();
 
@@ -18,7 +23,7 @@ export default async function ForgotPasswordPage() {
       description="We will email you a link to choose a new one."
       footer={
         <Link href="/account/sign-in" className="text-secondary hover:underline">
-          Back to sign in
+          {t("Back to sign in")}
         </Link>
       }
     >

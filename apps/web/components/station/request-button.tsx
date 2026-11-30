@@ -5,11 +5,13 @@ import { Check, Disc3 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { requestSongAction } from "@/app/(station)/listener-actions";
 import type { RequestableTrack } from "@/lib/listener-features";
+import { useT } from "./i18n";
 
 /** One song. The outcome sits under the title, so a refusal never squeezes it. */
 export function RequestRow({ song, shoutouts }: { song: RequestableTrack; shoutouts: boolean }) {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const t = useT();
 
   return (
     <li className="flex items-center gap-3 overflow-hidden site-card rounded-lg border border-border bg-surface pr-3">
@@ -30,15 +32,15 @@ export function RequestRow({ song, shoutouts }: { song: RequestableTrack; shouto
             {result.message}
             {result.ok && shoutouts && (
               <a href="#shoutout" className="text-secondary underline underline-offset-2">
-                Add a shoutout
+                {t("Add a shoutout")}
               </a>
             )}
           </span>
         )}
       </span>
       {!result?.ok && (
-        <Button type="button" variant="secondary" size="sm" className="shrink-0" disabled={pending} aria-label={`Request ${song.title}`} onClick={() => startTransition(async () => setResult(await requestSongAction(song.requestId)))}>
-          {pending ? "Sending…" : "Request"}
+        <Button type="button" variant="secondary" size="sm" className="shrink-0" disabled={pending} aria-label={t("Request {title}", { title: song.title })} onClick={() => startTransition(async () => setResult(await requestSongAction(song.requestId)))}>
+          {pending ? t("Sending…") : t("Request")}
         </Button>
       )}
     </li>

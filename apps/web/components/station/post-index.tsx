@@ -7,6 +7,7 @@ import { Pager } from "@/components/dashboard/ui";
 import { getPublicSite, queryText, sitePage, toPost, type SearchParams } from "@/lib/public-site";
 import { PageBlocks } from "./blocks";
 import { EmptyNote, LeadStory, PageBody, PageHero, PostCards } from "./sections";
+import { getT } from "@/lib/i18n/server";
 
 const PER_PAGE = 12;
 const MOST_TAGS = 12;
@@ -30,6 +31,7 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
 
 /** The News and Articles pages, which differ only in their wording. */
 export async function PostIndex({ kind, params }: { kind: "news" | "articles"; params: SearchParams }) {
+  const t = await getT();
   const { db, station, config } = await getPublicSite();
   const settings = sitePage(config, kind);
   const path = `/${kind}` as const;
@@ -61,14 +63,14 @@ export async function PostIndex({ kind, params }: { kind: "news" | "articles"; p
 
   return (
     <>
-      <PageHero eyebrow={station.name} title={settings.title || COPY[kind].title} description={settings.description || COPY[kind].description}>
+      <PageHero eyebrow={station.name} title={settings.title || t(COPY[kind].title)} description={settings.description || t(COPY[kind].description)}>
         {config.features.search && (
           <form action={path} className="mt-5 flex max-w-xl gap-2">
             {category && <input type="hidden" name="category" value={category} />}
             {tag && <input type="hidden" name="tag" value={tag} />}
-            <Input name="q" type="search" defaultValue={query} placeholder="Search by headline" aria-label={`Search ${COPY[kind].title.toLowerCase()}`} className="bg-surface/80" />
+            <Input name="q" type="search" defaultValue={query} placeholder={t("Search by headline")} aria-label={t(kind === "news" ? "Search news" : "Search articles")} className="bg-surface/80" />
             <Button type="submit">
-              <Search aria-hidden="true" /> Search
+              <Search aria-hidden="true" /> {t("Search")}
             </Button>
           </form>
         )}
@@ -76,9 +78,9 @@ export async function PostIndex({ kind, params }: { kind: "news" | "articles"; p
       <PageBlocks blocks={settings.blocks} place="above" />
       <PageBody>
         {(categories.length > 0 || tags.length > 0) && (
-          <nav aria-label="Filter by topic" className="mb-5 flex flex-wrap gap-2">
+          <nav aria-label={t("Filter by topic")} className="mb-5 flex flex-wrap gap-2">
             <Chip href={link({ category: "", tag: "" })} active={!category && !tag}>
-              All
+              {t("All")}
             </Chip>
             {categories.map((value) => (
               <Chip key={value} href={link({ category: value, tag: "" })} active={value === category}>
@@ -93,7 +95,7 @@ export async function PostIndex({ kind, params }: { kind: "news" | "articles"; p
           </nav>
         )}
         {posts.length === 0 ? (
-          <EmptyNote>{filtering ? "Nothing matched that search." : "Nothing has been published yet."}</EmptyNote>
+          <EmptyNote>{filtering ? t("Nothing matched that search.") : t("Nothing has been published yet.")}</EmptyNote>
         ) : (
           <>
             {lead && <LeadStory post={lead} timezone={station.timezone} />}

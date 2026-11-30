@@ -7,6 +7,7 @@ import { z } from "zod";
 import { can } from "../auth/permissions";
 import { fieldErrors, type FormResult } from "../forms";
 import { uploadsDirectory } from "./media";
+import { deleteObject, listObjects, openBucket, putFile, storageProblem } from "./storage";
 import { buildStationExport } from "./transfer";
 
 const SETTINGS_KEY = "system.backups";
@@ -21,12 +22,40 @@ export const backupSettingsSchema = z.object({
 
 export type BackupSettings = z.infer<typeof backupSettingsSchema>;
 
-const stateSchema = z.object({ lastDay: z.string().default(""), lastError: z.string().default("") });
+const stateSchema = z.object({
+  lastDay: z.string().default(""),
+  lastError: z.string().default(""),
+  /** The last time a copy went to S3-compatible storage, and why the last one didn't, if it didn't. */
+  offsiteAt: z.string().default(""),
+  offsiteError: z.string().default(""),
+});
 
 export interface BackupFile {
   name: string;
   bytes: number;
   madeAt: Date;
+  /** Set when the station copies backups to S3-compatible storage: whether this one got there. */
+  offsite?: { ok: true } | { ok: false; problem: string };
+}
+
+/**
+ * Copies a backup to the station's S3-compatible storage, when it keeps backups there, and removes the
+ * oldest copies there beyond `keep`. A copy that fails never spoils the backup on the server.
+ */
+async function copyOffsite(db: DatabaseAdapter, stationId: string, name: string, keep: number): Promise<BackupFile["offsite"]> {
+  const bucket = await openBucket(db, stationId).catch(() => null);
+  if (!bucket?.backups) return undefined;
+  try {
+    await putFile(bucket, `backups/${name}`, backupPath(name), "application/json");
+    const there = (await listObjects(bucket, "backups/"))
+      .map((key) => key.slice("backups/".length))
+      .filter((other) => isBackupName(other, stationId))
+      .toSorted((a, b) => b.localeCompare(a));
+    await Promise.all(there.slice(keep).map((old) => deleteObject(bucket, `backups/${old}`).catch(() => undefined)));
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, problem: storageProblem(error) };
+  }
 }
 
 /** Beside the uploads, which is on a volume in Docker, and never inside them: uploads are served to the public. */
@@ -103,7 +132,12 @@ export async function makeBackup(db: DatabaseAdapter, station: Station, appUrl: 
   const all = await listBackups(station.id);
   await Promise.all(all.slice(keep).map((file) => rm(backupPath(file.name), { force: true })));
   const info = await stat(backupPath(name));
-  return { name, bytes: info.size, madeAt: info.mtime };
+  const offsite = await copyOffsite(db, station.id, name, keep);
+  if (offsite) {
+    const state = await loadBackupState(db, station.id);
+    await db.settings.set(station.id, STATE_KEY, { ...state, ...(offsite.ok ? { offsiteAt: now.toISOString(), offsiteError: "" } : { offsiteError: offsite.problem }) });
+  }
+  return { name, bytes: info.size, madeAt: info.mtime, offsite };
 }
 
 interface Context {
@@ -133,7 +167,12 @@ export async function backupNow({ db, user, station }: Context, appUrl: string):
   const { keep } = await loadBackupSettings(db, station.id);
   try {
     // A backup made by hand is kept alongside the nightly ones, and counts towards how many are kept.
-    await makeBackup(db, station, appUrl, keep);
+    const made = await makeBackup(db, station, appUrl, keep);
+    if (made.offsite && !made.offsite.ok) return { ok: false, message: `Backup made on the server, but it couldn't be copied to S3 storage: ${made.offsite.problem}` };
+    if (made.offsite?.ok) {
+      await db.activityLogs.record({ stationId: station.id, actorId: user.id, action: "system.backup_made", summary: `${user.name} made a backup` });
+      return { ok: true, message: "Backup made, and copied to S3 storage." };
+    }
   } catch {
     return { ok: false, message: "The backup could not be written. Check the server has free space and can write to its data folder." };
   }
@@ -176,11 +215,11 @@ export async function runBackupSchedule(db: DatabaseAdapter, appUrl: string, now
     const { day } = localDayAndHour(now, station.timezone);
     try {
       await makeBackup(db, station, appUrl, settings.keep, now);
-      await db.settings.set(station.id, STATE_KEY, { lastDay: day, lastError: "" });
+      await db.settings.set(station.id, STATE_KEY, { ...(await loadBackupState(db, station.id)), lastDay: day, lastError: "" });
       made += 1;
     } catch (error) {
       // The day is noted either way, so a full disk is reported once and not retried every ten minutes.
-      await db.settings.set(station.id, STATE_KEY, { lastDay: day, lastError: error instanceof Error ? error.message.slice(0, 200) : "The backup failed." });
+      await db.settings.set(station.id, STATE_KEY, { ...(await loadBackupState(db, station.id)), lastDay: day, lastError: error instanceof Error ? error.message.slice(0, 200) : "The backup failed." });
     }
   }
   return made;

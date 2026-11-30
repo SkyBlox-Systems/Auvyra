@@ -146,6 +146,8 @@ function manage(request, send) {
 // DJ accounts, and the port live DJs connect to: a stand-in for Liquidsoap's harbor.
 const DJ_PORT = 4015;
 const streamers = [];
+// A recorded live show: a few seconds of "audio" with an ID3 header, enough to play and to skip through.
+const RECORDING = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]), Buffer.alloc(64 * 1024, 0x55)]);
 const live = { connections: 0, bytes: 0, refused: 0, titles: [], djsOff: false };
 let nextStreamerId = 1;
 createTcpServer((socket) => {
@@ -278,6 +280,33 @@ createServer((request, response) => {
   if (request.url === "/__live/djs-off" || request.url === "/__live/djs-on") {
     live.djsOff = request.url.endsWith("off");
     return send({ djsOff: live.djsOff });
+  }
+  // Recorded live shows, for Listen again: one finished and recorded, one still on air, one not recorded.
+  if (request.url.startsWith("/api/station/7/streamers/broadcasts")) {
+    if (request.headers.authorization !== "Bearer good-key") return send({ code: 403, message: "denied" }, 403);
+    const hour = 60 * 60 * 1000;
+    const yesterday = new Date(Date.now() - 24 * hour);
+    yesterday.setUTCMinutes(0, 0, 0);
+    const dj = { id: 900, streamer_username: "dj_mock", display_name: "DJ Mock" };
+    const rows = [
+      { id: 102, timestampStart: new Date(Date.now() - hour / 2).toISOString(), timestampEnd: null, streamer: dj, recording: null },
+      { id: 101, timestampStart: yesterday.toISOString(), timestampEnd: new Date(yesterday.getTime() + hour).toISOString(), streamer: dj, recording: { path: "dj_mock/show.mp3", size: RECORDING.length, downloadUrl: `${origin}/api/station/7/streamer/900/broadcast/101/download` } },
+      { id: 100, timestampStart: new Date(yesterday.getTime() - 2 * hour).toISOString(), timestampEnd: new Date(yesterday.getTime() - hour).toISOString(), streamer: dj, recording: null },
+    ];
+    // Asked for a page, AzuraCast answers with a page.
+    return send(request.url.includes("per_page=") ? { page: 1, per_page: 200, total: rows.length, total_pages: 1, links: {}, rows } : rows);
+  }
+  if (/^\/api\/station\/7\/streamer\/900\/broadcast\/101\/download$/.test(request.url)) {
+    if (request.headers.authorization !== "Bearer good-key") return send({ code: 403, message: "denied" }, 403);
+    const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "");
+    if (!range) {
+      response.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": RECORDING.length, "Accept-Ranges": "bytes" });
+      return response.end(RECORDING);
+    }
+    const start = range[1] ? Number(range[1]) : RECORDING.length - Number(range[2]);
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), RECORDING.length - 1) : RECORDING.length - 1;
+    response.writeHead(206, { "Content-Type": "audio/mpeg", "Content-Length": end - start + 1, "Content-Range": `bytes ${start}-${end}/${RECORDING.length}`, "Accept-Ranges": "bytes" });
+    return response.end(RECORDING.subarray(start, end + 1));
   }
   if (request.url === "/api/station/7/profile/edit" || request.url === "/api/station/7/streamers" || request.url.startsWith("/api/station/7/streamer/")) {
     if (request.headers.authorization !== "Bearer good-key") return send({ code: 403, message: "denied" }, 403);
