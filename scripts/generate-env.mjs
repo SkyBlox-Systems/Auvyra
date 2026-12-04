@@ -2,7 +2,7 @@
 // Creates a .env with strong random secrets. An existing file keeps what it has
 // and gains only the secrets it lacks, such as a password for a new database engine.
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, statfsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statfsSync, writeFileSync, chmodSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 
 // Auvyra's minimum for a Docker install, the same as scripts/check-requirements.sh, which the Docker
@@ -52,6 +52,7 @@ if (existsSync(target)) {
     process.exit(1);
   }
   appendFileSync(target, `\n${missing.map((name) => `${name}=${values[name]}`).join("\n")}\n`);
+  chmodSync(target, 0o600);
   console.log(`Added to .env: ${missing.join(", ")}`);
   process.exit(0);
 }

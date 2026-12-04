@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getPlayerView, type PlayerView } from "./azuracast";
 import { getDb } from "./db";
+import { isSharedAddress } from "./rate-limit";
 import { getEnv } from "./env";
 import { loadSystemConfig } from "./system-config";
 
@@ -65,20 +66,29 @@ export const MOST_PASS_THROUGH_LISTENERS = 500;
 /** And this many from one address, which is enough for a household, so nobody can take every place. */
 export const MOST_PER_ADDRESS = 4;
 
-/** Takes a place for one listener, or says there's none left. The place is given back with `release`. */
+/** A listener who takes nothing for this long has gone, or is holding a place without listening. */
+export const IDLE_MS = 30_000;
+
+/**
+ * Takes a place for one listener, or says there's none left. The place is given back with `release`.
+ * Without a trusted proxy every visitor has the same address, so there's no limit per address then:
+ * four places would be four for the whole site.
+ */
 export function takeListenerPlace(address: string): { release: () => void } | "full" | "too-many-here" {
   const state = counter();
   if (state.listening >= MOST_PASS_THROUGH_LISTENERS) return "full";
-  const here = state.byAddress.get(address) ?? 0;
-  if (here >= MOST_PER_ADDRESS) return "too-many-here";
+  const shared = isSharedAddress(address);
+  const here = shared ? 0 : (state.byAddress.get(address) ?? 0);
+  if (!shared && here >= MOST_PER_ADDRESS) return "too-many-here";
   state.listening += 1;
-  state.byAddress.set(address, here + 1);
+  if (!shared) state.byAddress.set(address, here + 1);
   let released = false;
   return {
     release: () => {
       if (released) return;
       released = true;
       state.listening = Math.max(0, state.listening - 1);
+      if (shared) return;
       const left = (state.byAddress.get(address) ?? 1) - 1;
       if (left > 0) state.byAddress.set(address, left);
       else state.byAddress.delete(address);
@@ -87,3 +97,55 @@ export function takeListenerPlace(address: string): { release: () => void } | "f
 }
 
 export const listenersPassedThrough = () => counter().listening;
+
+/**
+ * Passes audio on to a listener, holding their place while they take it. The place is given back
+ * however it ends: they stop, the audio ends, or they take nothing for IDLE_MS, as a client that
+ * connects and reads very slowly would, to hold a place without listening.
+ */
+export function listenerBody(source: ReadableStream<Uint8Array>, place: { release: () => void }, signal: AbortSignal, idleMs = IDLE_MS): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const finish = () => {
+    clearTimeout(timer);
+    place.release();
+  };
+  // Started again each time the listener asks for more. If they stop asking, they're let go.
+  const watch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      finish();
+      void reader.cancel().catch(() => undefined);
+      try {
+        stream?.error(new Error("The listener stopped taking the audio."));
+      } catch {
+        // Already closed.
+      }
+    }, idleMs);
+  };
+  signal.addEventListener("abort", finish, { once: true });
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      stream = controller;
+      watch();
+    },
+    async pull(controller) {
+      watch();
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          finish();
+          controller.close();
+        } else controller.enqueue(value);
+      } catch (error) {
+        finish();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      finish();
+      await reader.cancel(reason).catch(() => undefined);
+    },
+  });
+}

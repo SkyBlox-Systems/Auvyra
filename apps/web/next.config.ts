@@ -45,9 +45,11 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // The home page can be framed only by Discord, and only when Discord opens it as the Activity.
-      { source: "/", missing: [{ type: "query", key: "instance_id" }], headers: sameOrigin },
-      { source: "/", has: [{ type: "query", key: "instance_id" }], headers: discord },
+      // The home page can be framed only by Discord, and only when Discord opens it as the Activity:
+      // with all three of its launch parameters, as the proxy checks before showing the Activity.
+      // Missing any one of them, it's the ordinary home page, which nobody else may frame.
+      ...["frame_id", "instance_id", "platform"].map((key) => ({ source: "/", missing: [{ type: "query" as const, key }], headers: sameOrigin })),
+      { source: "/", has: ["frame_id", "instance_id", "platform"].map((key) => ({ type: "query" as const, key })), headers: discord },
       { source: "/((?!embed$|discord-activity$).+)", headers: sameOrigin },
       { source: "/discord-activity", headers: discord },
       { source: "/embed", headers: [policy("*")] },

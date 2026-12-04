@@ -22,6 +22,8 @@ export const recordKindSchema = z.enum([
   "announced",
   "post_views",
   "notice",
+  /** A phone with the Auvyra app, and what it wants notifications about. */
+  "app_device",
 ]);
 
 /**

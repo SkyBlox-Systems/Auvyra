@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isIP, type LookupFunction } from "node:net";
+import { AzuraCastError, createGuardedLookup, isAddressAllowed } from "@auvyra/azuracast";
 import { decryptSecret, encryptSecret } from "@auvyra/config";
 import { emailSchema, isConflictError, isNotFoundError, type DatabaseAdapter, type Integration, type Station, type StationRecord, type User } from "@auvyra/database";
 import nodemailer from "nodemailer";
@@ -76,12 +78,50 @@ export interface OutgoingEmail {
 
 export type Deliver = (message: OutgoingEmail) => Promise<void>;
 
-function openTransport({ settings, password }: Connection) {
+// Remembered for the whole process: Next gives each route and action file its own copy of this module.
+const repeats = globalThis as typeof globalThis & { __auvyraRepeatMail?: Map<string, number> };
+const REPEAT_MS = 60 * 60 * 1000;
+
+/**
+ * Whether a repeat email about the same thing may go to this address: once an hour. Signing up or
+ * subscribing again with an address already in use would otherwise send it an email every time, which
+ * anyone could use to fill a stranger's inbox from this station's address.
+ */
+export function mayRepeatEmail(purpose: string, address: string, now = Date.now()): boolean {
+  const sent = (repeats.__auvyraRepeatMail ??= new Map());
+  const key = `${purpose}:${address.toLowerCase()}`;
+  const last = sent.get(key);
+  if (last !== undefined && now - last < REPEAT_MS) return false;
+  if (sent.size > 10_000) sent.delete(sent.keys().next().value!);
+  sent.set(key, now);
+  return true;
+}
+
+/**
+ * The mail server's address, checked like every other outgoing connection: private and reserved
+ * networks are refused unless AZURACAST_ALLOW_PRIVATE_NETWORKS=true, so the mail settings can't be
+ * used to reach the database or other services next to Auvyra. The address checked is the one
+ * connected to, so a DNS answer can't change in between.
+ */
+export async function mailServerAddress(host: string, allowPrivateNetworks = getEnv().AZURACAST_ALLOW_PRIVATE_NETWORKS): Promise<string> {
+  const bare = host.replace(/^\[|\]$/g, "");
+  if (isIP(bare) !== 0) {
+    if (!isAddressAllowed(bare, { allowPrivateNetworks })) throw new AzuraCastError("blocked_url", "That mail server is on a private network.");
+    return bare;
+  }
+  const lookup: LookupFunction = createGuardedLookup({ allowPrivateNetworks });
+  return new Promise((resolve, reject) => lookup(bare, {}, (error, address) => (error ? reject(error) : resolve(String(address)))));
+}
+
+async function openTransport({ settings, password }: Connection) {
+  const address = await mailServerAddress(settings.host);
   const transport = nodemailer.createTransport({
     // One connection for a whole batch, which providers prefer to a new one per email.
     pool: true,
     maxConnections: 1,
-    host: settings.host,
+    host: address,
+    // The certificate is still checked against the server's name, not the address.
+    tls: { servername: settings.host },
     port: settings.port,
     secure: settings.security === "tls",
     requireTLS: settings.security === "starttls",
@@ -124,8 +164,16 @@ export async function saveEmailSettings({ db, user, station }: Context, input: u
   if (!parsed.success) return fieldErrors(parsed.error);
   const { password, ...config } = parsed.data;
   const existing = await db.integrations.find(station.id, "smtp");
-  // A blank password box means keep the saved one, which the form never receives.
-  const secret = password ? encryptSecret(password, getEnv().ENCRYPTION_KEY, secretContext(station.id)) : (existing?.secret ?? null);
+  // A blank password box means keep the saved one, which the form never receives. Only for the same
+  // server, port, security and username: otherwise anyone who can change these settings could send
+  // the saved password to a server of their own, just by pressing Send test.
+  const before = emailSettingsSchema.safeParse(existing?.config);
+  const sameServer =
+    before.success && before.data.host.toLowerCase() === config.host.toLowerCase() && before.data.port === config.port && before.data.security === config.security && before.data.username === config.username;
+  if (!password && existing?.secret && config.username && !sameServer) {
+    return { ok: false, fields: { password: "Enter the password again: the server or username has changed." } };
+  }
+  const secret = password ? encryptSecret(password, getEnv().ENCRYPTION_KEY, secretContext(station.id)) : sameServer ? (existing?.secret ?? null) : null;
   await db.integrations.upsert({ stationId: station.id, type: "smtp", config, secret, status: "unverified" });
   await db.activityLogs.record({ stationId: station.id, actorId: user.id, action: "email.settings_updated", summary: `${user.name} updated the email settings` });
   return { ok: true, message: "Email settings saved." };
@@ -303,7 +351,12 @@ async function sendBatch(db: DatabaseAdapter, station: Station, connection: Conn
   const { items, total } = await db.records.list({ stationId: station.id, kind: "email", status: "queued" }, { perPage });
   if (items.length === 0) return;
 
-  const transport = overrideDeliver ? null : openTransport(connection);
+  const transport = overrideDeliver ? null : await openTransport(connection).catch(() => null);
+  if (!overrideDeliver && !transport) {
+    // The mail server's address is refused or can't be found: nothing is sent, and the emails wait.
+    totals.stalled = true;
+    return;
+  }
   const deliver = overrideDeliver ?? transport!.deliver;
   const campaigns = new Map<string, StationRecord | null>();
   const prepared = async (item: StationRecord): Promise<OutgoingEmail | null> => {
@@ -375,7 +428,19 @@ export async function sendTestEmail({ db, user, station }: Context): Promise<For
   const integration = await db.integrations.find(station.id, "smtp");
   const connection = readConnection(integration);
   if (!integration || !connection) return { ok: false, message: "Save your email settings first." };
-  const transport = openTransport(connection);
+  let transport: Awaited<ReturnType<typeof openTransport>>;
+  try {
+    transport = await openTransport(connection);
+  } catch (error) {
+    await db.integrations.markChecked(integration.id, "error");
+    return {
+      ok: false,
+      message:
+        error instanceof AzuraCastError || (error as { code?: string })?.code === "blocked_url"
+          ? "That mail server is on a private network. Set AZURACAST_ALLOW_PRIVATE_NETWORKS=true if it's on your own network."
+          : "Could not find the mail server. Check its address.",
+    };
+  }
   const message = renderEmail(
     { name: station.name, primaryColor: station.branding.primaryColor },
     { subject: `Test email from ${station.name}`, heading: "Your email settings work", paragraphs: ["Auvyra can now send email for your station."] },

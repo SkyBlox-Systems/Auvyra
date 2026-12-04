@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import { readLimitedText } from "@/lib/request-body";
 import { importStation, parseStationFile, previewImport } from "@/lib/services/transfer";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,10 @@ export async function POST(request: NextRequest) {
   if (URL.parse(request.headers.get("origin") ?? "")?.host !== host) return NextResponse.json({ error: "That request came from another site." }, { status: 403 });
   if (Number(request.headers.get("content-length") ?? 0) > MOST_BYTES) return NextResponse.json({ error: "That file is too big to import." }, { status: 413 });
 
-  const file = parseStationFile(await request.text(), getEnv().APP_URL);
+  // Counted as it arrives, so a body without a Content-Length is held to the same limit.
+  const text = await readLimitedText(request, MOST_BYTES);
+  if (text === null) return NextResponse.json({ error: "That file is too big to import." }, { status: 413 });
+  const file = parseStationFile(text, getEnv().APP_URL);
   if (!file) return NextResponse.json({ error: "That file is not a station export from Auvyra." }, { status: 400 });
 
   const db = await getDb();

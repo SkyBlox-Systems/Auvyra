@@ -351,7 +351,6 @@ const messages: Messages = {
   "That competition no longer exists.": "Die winactie bestaat niet meer.",
   "That did not send.": "Dat is niet verstuurd.",
   "That did not work.": "Dat lukte niet.",
-  "That email address has already entered.": "Met dit e-mailadres is al meegedaan.",
   "That is a lot of attempts. Please try again later.": "Dat zijn veel pogingen. Probeer het later opnieuw.",
   "That is a lot of messages. Please try again later.": "Dat zijn veel berichten. Probeer het later opnieuw.",
   "That is a lot of requests. Please try again later.": "Dat zijn veel verzoekjes. Probeer het later opnieuw.",
@@ -488,6 +487,7 @@ const messages: Messages = {
   "{minutes} min read": "{minutes} min lezen",
   "{name} home": "{name} home",
   "{title} by {artist}": "{title} van {artist}",
+  "This account was moved from another server, so it needs a new password. Use Forgot your password? to set one.": "Dit account is verhuisd van een andere server en heeft een nieuw wachtwoord nodig. Gebruik Wachtwoord vergeten? om er een in te stellen.",
 };
 
 export default messages;

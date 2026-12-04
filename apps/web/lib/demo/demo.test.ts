@@ -106,6 +106,16 @@ describe("the demo's link filter", () => {
   const site = "https://demo.auvyra.org";
   const clean = (body: string) => withoutOutsideLinks({ body }, site).body;
 
+  it("empties Embed blocks, whose code would run on the public page, wherever they are", () => {
+    const blocks = [
+      { type: "embed", heading: "Listen", html: '<script>document.body.textContent="x"</script><iframe src="https://elsewhere.example"></iframe>', height: 300 },
+      { type: "richtext", html: "<p>Hello</p>" },
+    ];
+    const cleaned = withoutOutsideLinks({ pages: { home: { blocks } } }, site).pages.home.blocks;
+    expect(cleaned[0]).toEqual({ type: "embed", heading: "Listen", html: "", height: 300 });
+    expect(cleaned[1]).toEqual({ type: "richtext", html: "<p>Hello</p>" });
+  });
+
   it("catches links and pictures however they are written", () => {
     expect(clean("<a href=https://spam.example.com>win</a>")).toBe("win");
     expect(clean("<A HREF='https://spam.example.com'>win</A>")).toBe("win");

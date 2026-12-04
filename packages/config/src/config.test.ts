@@ -23,6 +23,13 @@ describe("secret encryption", () => {
     parts[3] = Buffer.from("tampered").toString("base64url");
     expect(() => decryptSecret(parts.join("."), key, "integration:1")).toThrow();
     expect(() => decryptSecret("garbage", key, "integration:1")).toThrow(/format/);
+    // A shortened tag would be checked less strictly, and a different IV length isn't one this wrote.
+    const shortTag = sealed.split(".");
+    shortTag[2] = Buffer.from(shortTag[2]!, "base64url").subarray(0, 4).toString("base64url");
+    expect(() => decryptSecret(shortTag.join("."), key, "integration:1")).toThrow(/format/);
+    const longIv = sealed.split(".");
+    longIv[1] = Buffer.alloc(16).toString("base64url");
+    expect(() => decryptSecret(longIv.join("."), key, "integration:1")).toThrow(/format/);
   });
 });
 

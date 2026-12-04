@@ -42,8 +42,18 @@ async function everyRow(db: DatabaseAdapter, table: StationTable, stationId: str
 
 
 /**
+ * A listener account's password never leaves, even as a hash: the account moves, and its listener sets
+ * a new password with "Forgot password". The same goes for a file coming in, which could carry a hash
+ * chosen by whoever made it.
+ */
+function withoutPassword(row: Record<string, unknown>): Record<string, unknown> {
+  if (row.kind !== "listener" || !row.data || typeof row.data !== "object") return row;
+  return { ...row, data: { ...(row.data as Record<string, unknown>), passwordHash: "" } };
+}
+
+/**
  * One file with everything a station needs on another server or database engine.
- * Team accounts, sign-in sessions, API keys and email passwords never leave.
+ * Team accounts, sign-in sessions, API keys, email passwords and listeners' passwords never leave.
  */
 export async function buildStationExport(db: DatabaseAdapter, station: Station, scope: ExportScope, appUrl: string) {
   const kinds = scope === "everything" ? [...WEBSITE_KINDS, ...LISTENER_KINDS] : WEBSITE_KINDS;
@@ -51,7 +61,7 @@ export async function buildStationExport(db: DatabaseAdapter, station: Station, 
   const tables: Partial<Record<StationTable, Record<string, unknown>[]>> = {};
   for (const table of names) {
     const rows = await everyRow(db, table, station.id);
-    tables[table] = table === "records" ? rows.filter((row) => kinds.includes(row.kind as RecordKind)) : rows;
+    tables[table] = table === "records" ? rows.filter((row) => kinds.includes(row.kind as RecordKind)).map(withoutPassword) : rows;
   }
 
   const settings: Record<string, unknown> = {};
@@ -165,13 +175,29 @@ export interface ImportSummary {
   invalid: number;
 }
 
+/**
+ * Only what an export of the same kind would hold comes in. A file is made by someone else, and could
+ * otherwise carry sessions, sign-in links or queued emails, which a real export never has: an email
+ * in the queue would be sent from this station's own address within a minute.
+ */
 function prepare(file: StationFile, stationId: string) {
   const rows: Partial<Record<StationTable, Record<string, unknown>[]>> = {};
+  const tables = file.scope === "everything" ? [...WEBSITE_TABLES, ...LISTENER_TABLES] : WEBSITE_TABLES;
+  const kinds = file.scope === "everything" ? [...WEBSITE_KINDS, ...LISTENER_KINDS] : WEBSITE_KINDS;
   let invalid = 0;
   for (const table of tableNames) {
     const incoming = file.tables[table];
     if (!incoming) continue;
+    if (!tables.includes(table)) {
+      invalid += incoming.length;
+      continue;
+    }
     rows[table] = incoming.flatMap((row) => {
+      if (table === "records" && !kinds.includes(row.kind as RecordKind)) {
+        invalid += 1;
+        return [];
+      }
+      row = table === "records" ? withoutPassword(row) : row;
       const parsed = STATION_TABLE_SCHEMAS[table].safeParse(reviveDates({ ...row, stationId }));
       if (!parsed.success) invalid += 1;
       return parsed.success ? [parsed.data as Record<string, unknown>] : [];

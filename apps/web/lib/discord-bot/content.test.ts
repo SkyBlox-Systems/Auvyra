@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { announcementEmbed, COMMANDS, createLimiter, historyEmbed, nowPlayingButtons, nowPlayingEmbed, parseButton, pollButtons, pollEmbed, presenceText, presentersEmbed, scheduleEmbed, shoutoutButtons, shoutoutEmbed } from "./content";
+import { announcementEmbed, COMMANDS, createLimiter, historyEmbed, nowPlayingButtons, nowPlayingEmbed, parseButton, plain, pollButtons, pollEmbed, presenceText, presentersEmbed, scheduleEmbed, shoutoutButtons, shoutoutEmbed } from "./content";
 
 const playing = {
   station: "Night Harbor FM",
@@ -117,5 +117,14 @@ describe("what the bot will play", () => {
     expect(isWebStream("https://radio.example.com/listen/station/radio.mp3")).toBe(true);
     expect(isWebStream("http://10.0.0.5:8000/radio.mp3")).toBe(true);
     for (const address of ["file:///etc/passwd", "concat:/etc/passwd|/etc/hosts", "/etc/passwd", "-version", "rtmp://example.com/live", "pipe:0", ""]) expect(isWebStream(address), address).toBe(false);
+  });
+});
+
+describe("listener text in Discord", () => {
+  it("shows formatting and links as typed, and never pings everyone", () => {
+    const embed = shoutoutEmbed({ name: "**Staff**", message: "[Sign in again](https://attacker.example) @everyone", status: "pending" });
+    expect(embed.description).toBe("\\[Sign in again\\]\\(https://attacker.example\\) @\u200beveryone");
+    expect(embed.title).toBe("Shoutout from \\*\\*Staff\\*\\*");
+    expect(plain("Song (Live) - Remix")).toBe("Song \\(Live\\) \\- Remix");
   });
 });

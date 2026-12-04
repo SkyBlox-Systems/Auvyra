@@ -4,6 +4,30 @@ What changed in each version of Auvyra, newest first. Versions follow [semantic 
 
 To update, see [Updates](https://docs.auvyra.org/dashboard/updates) in the docs. Back up first.
 
+## 1.2.0
+
+### Security
+
+This release hardens Auvyra after a security review. Update when you can.
+
+- Updates are signed. The updater installs only a release signed with SkyBlox Systems' release key, checks that the download, its image and its version all match what was signed, and never goes back to an older version. It now takes releases only; following every change on GitHub is for development copies, with `AUVYRA_UPDATE_CHANNEL=main`.
+- The updater and the web container no longer share a folder they can both write to. The updater recreates itself with the new setup after updating; if it can't, run `docker compose up -d` once.
+- Rate limits never lock everyone out at once. Signing in is slowed down for an account that's being guessed at, but the right password always works. Behind a reverse proxy, set `TRUST_PROXY=true`: Auvyra now says in its log when it should be.
+- Keeping a saved email password or S3 secret from an empty box only works for the same server and account.
+- The mail server is held to the same rules as webhooks: a private address needs `AZURACAST_ALLOW_PRIVATE_NETWORKS=true`.
+- Importing a station takes in only what an export of the same kind holds. Exports and backups no longer contain listeners' passwords: after a move, listeners set a new one with **Forgot your password?**.
+- Changing a listener's password signs them out everywhere else. Accounts that nobody confirms within a week are deleted while email is set up.
+- Smaller fixes: limits on password and code checks inside a session, request size limits, the shared stream limit, Discord messages showing listeners' text as typed, and the search page with a repeated `q`.
+
+### The Auvyra app
+
+These need the Auvyra app 0.2 or later on the listener's phone.
+
+- Listen again in the app: the recordings your station shares play on the phone, with the lock screen's controls, and can be skipped through.
+- Recently played, presenters and the live chat in the app. The chat is the same room as on your website, and the Studio can answer and moderate it as before.
+- Notifications: listeners can ask to hear when a DJ goes live, when any show starts, or when one show they follow starts. They're sent through Expo's push service. Your station keeps only each phone's push token and what it follows, never exports them, and forgets a phone that removes the app.
+- The app follows your website's language, set in the Site Builder, where it has a translation.
+
 ## 1.1.0
 
 ### The station website

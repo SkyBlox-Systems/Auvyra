@@ -26,8 +26,8 @@ jobs:
     env:
       TEST_POSTGRES_URL: postgresql://postgres:test@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
       - run: corepack enable
@@ -65,8 +65,8 @@ jobs:
       E2E_MONGODB_URL: mongodb://localhost:27017/auvyra_e2e
       E2E_POSTGRES_URL: postgresql://postgres:test@localhost:5432/auvyra_e2e
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
       - run: corepack enable

@@ -91,7 +91,8 @@ beforeEach(async () => {
 describe("signing up", () => {
   it("is ready at once with no mail server, and stores no password", async () => {
     const listener = await join();
-    expect(listener).toMatchObject({ name: "Sam", email: "sam@example.com", verified: true });
+    // It works straight away, but nothing has proved the address is theirs, so it isn't marked confirmed.
+    expect(listener).toMatchObject({ name: "Sam", email: "sam@example.com", verified: false });
     const record = await db.records.findById(listener.id);
     expect(JSON.stringify(record)).not.toContain(PASSWORD);
     expect(await authenticateListener(db, station.id, "SAM@example.com", PASSWORD)).toMatchObject({ ok: true });
@@ -284,8 +285,13 @@ describe("your account", () => {
     const listener = await join();
     expect(await changeListenerPassword(db, listener, { current: "wrong-password-here", next: "a-brand-new-password" })).toMatchObject({ ok: false, fields: { current: expect.any(String) } });
     expect(await changeListenerPassword(db, listener, { current: PASSWORD, next: "short" })).toMatchObject({ ok: false, fields: { next: expect.any(String) } });
+    // A session someone else is holding, and a reset link someone asked for, both stop working.
+    const stolen = await startListenerSession(db, station.id, listener.id);
+    await db.records.create({ stationId: station.id, kind: "listener_token", parentId: listener.id, uniqueKey: "reset-in-waiting", value: "reset", status: "active", data: { expiresAt: new Date(Date.now() + 3_600_000).toISOString() } });
     expect(await changeListenerPassword(db, listener, { current: PASSWORD, next: "a-brand-new-password" })).toMatchObject({ ok: true });
     expect(await authenticateListener(db, station.id, SIGN_UP.email, "a-brand-new-password")).toMatchObject({ ok: true });
+    expect(await findListenerBySession(db, station.id, stolen)).toBeNull();
+    expect(await db.records.count({ stationId: station.id, kind: "listener_token", parentId: listener.id, value: "reset" })).toBe(0);
   });
 
   it("keeps favorites, once each", async () => {

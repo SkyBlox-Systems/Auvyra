@@ -3,7 +3,7 @@ import { getPlayerView } from "@/lib/azuracast";
 import { getDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { clientAddress } from "@/lib/rate-limit";
-import { findPassThroughStream, siteIsHttps, takeListenerPlace } from "@/lib/stream-pass-through";
+import { findPassThroughStream, listenerBody, siteIsHttps, takeListenerPlace } from "@/lib/stream-pass-through";
 import { loadSystemConfig } from "@/lib/system-config";
 
 export const dynamic = "force-dynamic";
@@ -45,26 +45,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
   }
 
   // The place is given back however the listening ends: they stop, or the stream does.
-  const reader = upstream.body.getReader();
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          place.release();
-          controller.close();
-        } else controller.enqueue(value);
-      } catch (error) {
-        place.release();
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      place.release();
-      await reader.cancel(reason).catch(() => undefined);
-    },
-  });
-  request.signal.addEventListener("abort", () => place.release(), { once: true });
+  const body = listenerBody(upstream.body, place, request.signal);
 
   const type = upstream.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
   return new Response(body, {

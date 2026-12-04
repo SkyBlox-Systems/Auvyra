@@ -29,9 +29,13 @@ export function decryptSecret(payload: string, hexKey: string, context: string):
   if (version !== VERSION || !iv || !tag || ciphertext === undefined) {
     throw new Error("Unrecognized secret format");
   }
-  const decipher = createDecipheriv(ALGORITHM, keyFrom(hexKey), Buffer.from(iv, "base64url"));
+  const ivBytes = Buffer.from(iv, "base64url");
+  const tagBytes = Buffer.from(tag, "base64url");
+  // Exactly the lengths encryptSecret writes. A shorter tag would be checked less strictly.
+  if (ivBytes.length !== IV_BYTES || tagBytes.length !== 16) throw new Error("Unrecognized secret format");
+  const decipher = createDecipheriv(ALGORITHM, keyFrom(hexKey), ivBytes, { authTagLength: 16 });
   decipher.setAAD(Buffer.from(context, "utf8"));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  decipher.setAuthTag(tagBytes);
   return Buffer.concat([
     decipher.update(Buffer.from(ciphertext, "base64url")),
     decipher.final(),

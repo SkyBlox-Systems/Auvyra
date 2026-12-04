@@ -5,7 +5,7 @@ import { burnPasswordCheck, hashPassword, passwordSchema, verifyPassword } from 
 import { can } from "../auth/permissions";
 import { hashToken } from "../auth/session-store";
 import { fieldErrors, type FormResult } from "../forms";
-import { isEmailReady, queueEmail, renderEmail, siteLink } from "./email";
+import { isEmailReady, queueEmail, renderEmail, siteLink, mayRepeatEmail } from "./email";
 import { notify } from "./notifications";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,8 +73,11 @@ async function queueVerification(db: DatabaseAdapter, station: Station, listener
   const message = renderEmail(brandOf(station), {
     subject: `Confirm your ${station.name} account`,
     heading: "Confirm your email",
-    paragraphs: [`Thanks for joining ${station.name}. Confirm your email address to finish setting up your account.`],
-    action: { label: "Confirm my email", url: siteLink(`/account/verify?token=${token}`) },
+    paragraphs: [
+      `Someone created a ${station.name} account with this email address. If it was you, confirm it to finish setting up your account.`,
+      "If it wasn't you, don't confirm it: ignore this email, and the account is deleted in a week.",
+    ],
+    action: { label: "It was me: confirm my email", url: siteLink(`/account/verify?token=${token}`) },
   });
   await queueEmail(db, station.id, listener.email, message);
 }
@@ -85,7 +88,7 @@ export async function registerListener(db: DatabaseAdapter, station: Station, in
   const { name, email, password, website } = parsed.data;
   if (website) return { ok: true };
   const verifying = await isEmailReady(db, station.id);
-  const data = { name, email, passwordHash: await hashPassword(password), verifiedAt: verifying ? null : new Date().toISOString() };
+  const data = { name, email, passwordHash: await hashPassword(password), verifiedAt: null };
 
   let record: StationRecord;
   try {
@@ -93,7 +96,9 @@ export async function registerListener(db: DatabaseAdapter, station: Station, in
   } catch (error) {
     if (!isConflictError(error)) throw error;
     if (!verifying) return { ok: false, fields: { email: "An account already uses this address." }, message: "Check the highlighted fields." };
-    // The reply stays the same, so this form cannot reveal who has an account. The owner hears about it instead.
+    // The reply stays the same, so this form cannot reveal who has an account. The owner hears about it
+    // instead, once an hour at most.
+    if (!mayRepeatEmail(`signup:${station.id}`, email)) return { ok: true, message: "Check your inbox to confirm your email." };
     await queueEmail(db, station.id, email, renderEmail(brandOf(station), {
       subject: `Your ${station.name} account`,
       heading: "You already have an account",
@@ -123,6 +128,11 @@ export async function authenticateListener(db: DatabaseAdapter, stationId: strin
   if (!record || !stored?.success) {
     await burnPasswordCheck(secret);
     return { ok: false, message: WRONG };
+  }
+  // An account moved from another station has no password until its listener sets one.
+  if (!stored.data.passwordHash) {
+    await burnPasswordCheck(secret);
+    return { ok: false, message: "This account was moved from another server, so it needs a new password. Use Forgot your password? to set one." };
   }
   if (!(await verifyPassword(stored.data.passwordHash, secret))) return { ok: false, message: WRONG };
   if (record.status !== "active") return { ok: false, message: "This account has been closed. Contact the station if you think that is a mistake." };
@@ -174,13 +184,38 @@ async function endEverySession(db: DatabaseAdapter, stationId: string, listenerI
   await Promise.all(items.map((item) => db.records.delete(item.id)));
 }
 
+/** Reset links still waiting would otherwise go on working after the password has changed. */
+async function cancelResetLinks(db: DatabaseAdapter, stationId: string, listenerId: string) {
+  const { items } = await db.records.list({ stationId, kind: "listener_token", parentId: listenerId, value: "reset" }, { perPage: MOST_SESSIONS_CLEARED });
+  await Promise.all(items.map((item) => db.records.delete(item.id)));
+}
+
+/** How long an account nobody confirmed is kept, while a mail server could have sent the link. */
+const UNCONFIRMED_MS = 7 * 24 * 60 * 60 * 1000;
+
 const isExpired = (record: StationRecord) => {
   const expiry = expirySchema.safeParse(record.data);
   return !expiry.success || new Date(expiry.data.expiresAt).getTime() <= Date.now();
 };
 
-/** Old sign-ins and unused links would otherwise stay in the database for good. */
+/**
+ * Old sign-ins and unused links would otherwise stay in the database for good. Accounts nobody
+ * confirmed within a week go too, while the station sends email: someone may have signed up with an
+ * address that isn't theirs.
+ */
 export async function sweepExpiredListenerRecords(db: DatabaseAdapter, stationId: string): Promise<void> {
+  if (await isEmailReady(db, stationId)) {
+    const cutoff = Date.now() - UNCONFIRMED_MS;
+    for (let page = 1; page <= 20; page += 1) {
+      const { items, totalPages } = await db.records.list({ stationId, kind: "listener" }, { page, perPage: SWEEP_PAGE });
+      const stale = items.filter((item) => item.data.verifiedAt === null && item.createdAt.getTime() < cutoff);
+      for (const item of stale) {
+        await db.records.deleteByParent(stationId, item.id);
+        await db.records.delete(item.id);
+      }
+      if (page >= totalPages) break;
+    }
+  }
   for (const kind of ["listener_session", "listener_token"] as const) {
     const filter = { stationId, kind };
     const { totalPages } = await db.records.list(filter, { perPage: SWEEP_PAGE });
@@ -221,6 +256,7 @@ export async function resetListenerPassword(db: DatabaseAdapter, stationId: stri
   // Getting the link proves the address, so this also finishes any confirmation still waiting.
   await db.records.update(record.id, { data: { ...record.data, passwordHash: await hashPassword(parsed.data), verifiedAt: record.data.verifiedAt ?? new Date().toISOString() } });
   await endEverySession(db, stationId, record.id);
+  await cancelResetLinks(db, stationId, record.id);
   return { ok: true, message: "Password changed. You can sign in now." };
 }
 
@@ -241,6 +277,9 @@ export async function changeListenerPassword(db: DatabaseAdapter, listener: List
   const next = passwordSchema.safeParse(input.next);
   if (!next.success) return { ok: false, fields: { next: next.error.issues[0]?.message ?? "Choose a different password" } };
   await db.records.update(record.id, { data: { ...record.data, passwordHash: await hashPassword(next.data) } });
+  // A session someone else took, or a reset link they asked for, stops working. This device signs in again.
+  await endEverySession(db, record.stationId, record.id);
+  await cancelResetLinks(db, record.stationId, record.id);
   return { ok: true, message: "Password changed." };
 }
 

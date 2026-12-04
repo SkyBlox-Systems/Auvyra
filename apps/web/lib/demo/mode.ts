@@ -63,7 +63,12 @@ export function withoutOutsideLinks<T>(value: T, appUrl: string): T {
       return marked.replaceAll(`<${DROPPED}>`, "").replaceAll(`</${DROPPED}>`, "").replaceAll(`<${DROPPED} />`, "");
     }
     if (Array.isArray(item)) return item.map((entry) => walk(entry));
-    if (item && typeof item === "object" && !(item instanceof Date)) return Object.fromEntries(Object.entries(item).map(([name, entry]) => [name, walk(entry, name)]));
+    if (item && typeof item === "object" && !(item instanceof Date)) {
+      // An Embed block's code runs in a frame on the public page, scripts and all, so on the demo it's
+      // always emptied: links and pictures are only part of what it could carry.
+      const isEmbed = (item as { type?: unknown }).type === "embed";
+      return Object.fromEntries(Object.entries(item).map(([name, entry]) => [name, isEmbed && name === "html" ? "" : walk(entry, name)]));
+    }
     return item;
   };
   return walk(value) as T;

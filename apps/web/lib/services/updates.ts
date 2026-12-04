@@ -14,8 +14,10 @@ import { fieldErrors, type FormResult } from "../forms";
  * Updates. The station asks auvyra.org what's new, and with automatic updates on, downloads it and
  * hands it to the updater: a small container next to this one, with access to Docker, which backs up
  * the database, rebuilds, restarts, and rolls back if the new version doesn't start. This app never
- * gets access to Docker itself. The two talk through files in UPDATES_DIR: the station writes
- * `request` and the zip, the updater writes `status` and `update.log`.
+ * gets access to Docker itself. The two talk through two folders in UPDATES_DIR: the station writes its
+ * `request`, the zip and the release's signed description into `inbox`, and reads the updater's
+ * `status` and `update.log` from `outbox`, which it can't write to. The updater installs a release
+ * only if Auvyra's release key signed it.
  *
  * A station follows either every change pushed to GitHub (main), or releases only, and installs
  * either as soon as something new is found, or overnight.
@@ -69,6 +71,8 @@ export interface Update {
   tag: string;
   publishedAt: string;
   notes: string;
+  /** A release's description, signed with Auvyra's release key, which the updater checks. Commits have none. */
+  signed?: { manifest: string; signature: string };
 }
 
 export interface UpdateConfig {
@@ -137,7 +141,8 @@ export async function loadUpdateConfig(db: DatabaseAdapter): Promise<UpdateConfi
   return {
     automatic: stored.automatic ?? true,
     allowedByServer: getEnv().AUVYRA_AUTO_UPDATES,
-    follow: stored.follow ?? "main",
+    // A public build follows signed releases only: the updater installs nothing else.
+    follow: buildChannel() === "public" ? "releases" : (stored.follow ?? "releases"),
     when: stored.when ?? "soon",
     testerEmail: stored.testerEmail ?? "",
     hasInviteCode: Boolean(stored.inviteCode),
@@ -158,7 +163,7 @@ async function testerDetails(db: DatabaseAdapter): Promise<{ email: string; code
 
 const configSchema = z.object({
   automatic: z.boolean(),
-  follow: z.enum(["main", "releases"]).default("main"),
+  follow: z.enum(["main", "releases"]).default("releases"),
   when: z.enum(["soon", "overnight"]).default("soon"),
   testerEmail: z.union([z.literal(""), z.string().trim().toLowerCase().max(254).email("Enter the email you signed up to test Auvyra with.")]),
   /** Empty keeps the saved code. */
@@ -211,6 +216,7 @@ const updateSchema = z.object({
   tag: z.string().max(40),
   publishedAt: z.string().max(40).default(""),
   notes: z.string().max(10_000).default(""),
+  signed: z.object({ manifest: z.string().max(4000), signature: z.string().regex(/^[A-Za-z0-9+/=]{40,200}$/) }).optional(),
 });
 
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
@@ -231,7 +237,15 @@ export async function checkForUpdate(db: DatabaseAdapter, fetcher: Fetcher = fet
     const parsed = updateSchema.safeParse(await response.json().catch(() => null));
     const valid = parsed.success && (follow === "main" ? Boolean(parsed.data.commit) : /^\d+\.\d+\.\d+$/.test(parsed.data.version));
     if (!response.ok || !parsed.success || !valid) return saveUpdateState(db, { ...checked, checkError: `auvyra.org answered ${response.status}.` });
-    const latest: Update = { channel: follow, version: parsed.data.version, commit: parsed.data.commit ?? "", tag: parsed.data.tag, publishedAt: parsed.data.publishedAt, notes: parsed.data.notes };
+    const latest: Update = {
+      channel: follow,
+      version: parsed.data.version,
+      commit: parsed.data.commit ?? "",
+      tag: parsed.data.tag,
+      publishedAt: parsed.data.publishedAt,
+      notes: parsed.data.notes,
+      ...(parsed.data.signed ? { signed: parsed.data.signed } : {}),
+    };
     return saveUpdateState(db, { ...checked, latest, checkError: null });
   } catch {
     return saveUpdateState(db, { ...checked, checkError: "Couldn't reach auvyra.org." });
@@ -254,7 +268,7 @@ export async function readUpdaterStatus(directory = getEnv().UPDATES_DIR, now = 
   if (!directory) return null;
   let text: string;
   try {
-    text = await readFile(path.join(directory, "status"), "utf8");
+    text = await readFile(path.join(directory, "outbox", "status"), "utf8");
   } catch {
     return { running: false, state: "", step: "", version: "", from: "", message: "", finishedAt: "", heartbeat: "", installedCommit: "" };
   }
@@ -283,7 +297,7 @@ export async function readUpdaterStatus(directory = getEnv().UPDATES_DIR, now = 
 export async function readUpdaterLog(directory = getEnv().UPDATES_DIR): Promise<string> {
   if (!directory) return "";
   try {
-    return (await readFile(path.join(directory, "update.log"), "utf8")).split(/\r?\n/).slice(-60).join("\n");
+    return (await readFile(path.join(directory, "outbox", "update.log"), "utf8")).split(/\r?\n/).slice(-60).join("\n");
   } catch {
     return "";
   }
@@ -309,6 +323,8 @@ export async function requestUpdate({ db, stationId, user }: UpdateContext, fetc
   // "chosen" is the move to the public build, which may be the same version number as this testing build.
   const update = chosen ?? updateAvailable(await loadUpdateState(db), updater.installedCommit);
   if (!update) return { ok: false, message: "You're up to date." };
+  // The updater installs a release only with its signature, so there's no point downloading one without it.
+  if (update.channel === "releases" && !update.signed) return { ok: false, message: `${updateLabel(update)} isn't signed yet. It will be offered once it is.` };
   // Sent when the station has them. Whether they are needed is auvyra.org's call: while Auvyra is in
   // testing it asks for them, and once Auvyra is released it gives the update to any station.
   const tester = await testerDetails(db);
@@ -337,13 +353,18 @@ export async function requestUpdate({ db, stationId, user }: UpdateContext, fetc
   }
 
   const name = update.channel === "main" ? update.commit.slice(0, 7) : update.version;
-  const incoming = path.join(directory, "incoming");
+  const inbox = path.join(directory, "inbox");
+  const incoming = path.join(inbox, "incoming");
   // Only one zip is kept: an older one waiting here is no longer wanted.
   await rm(incoming, { recursive: true, force: true });
   await mkdir(incoming, { recursive: true });
   const file = path.join(incoming, `auvyra-${name}.zip`);
   await writeFile(`${file}.part`, bytes);
   await rename(`${file}.part`, file);
+  if (update.signed) {
+    await writeFile(path.join(incoming, "release.json"), update.signed.manifest);
+    await writeFile(path.join(incoming, "release.json.sig"), update.signed.signature);
+  }
   const request = [
     `ID=${randomUUID()}`,
     `CHANNEL=${update.channel}`,
@@ -355,8 +376,8 @@ export async function requestUpdate({ db, stationId, user }: UpdateContext, fetc
     `REQUESTED_AT=${now.toISOString()}`,
     "",
   ].join("\n");
-  await writeFile(path.join(directory, "request.part"), request);
-  await rename(path.join(directory, "request.part"), path.join(directory, "request"));
+  await writeFile(path.join(inbox, "request.part"), request);
+  await rename(path.join(inbox, "request.part"), path.join(inbox, "request"));
 
   const label = updateLabel(update);
   await saveUpdateState(db, { requested: { label, at: now.toISOString(), by: user ? user.name : "automatic update" } });

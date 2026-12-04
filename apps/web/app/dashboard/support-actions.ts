@@ -1,6 +1,6 @@
 "use server";
 
-import { demoLock } from "@/lib/demo/mode";
+import { demoLock, isDemo } from "@/lib/demo/mode";
 import { getDashboardContext, requirePermission } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
 import type { FormResult } from "@/lib/forms";
@@ -11,6 +11,8 @@ import { endDebugAccess } from "@/lib/services/support-access";
 export async function prepareSupportReportAction(): Promise<SupportPreview> {
   await requirePermission("system.manage");
   const { station } = await getDashboardContext();
+  // The report describes the server and its recent errors, which visitors to the demo don't need to see.
+  if (isDemo()) return { station: { name: station.name, url: "", auvyraVersion: "" }, sections: [], errors: [] };
   return prepareSupportReport({ db: await getDb(), station });
 }
 

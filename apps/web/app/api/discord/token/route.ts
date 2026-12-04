@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { clientAddress, createRateLimiter, type RateLimiter } from "@/lib/rate-limit";
+import { readLimitedJson } from "@/lib/request-body";
 import { exchangeDiscordCode } from "@/lib/services/discord-activity";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ const answer = (body: unknown, status = 200) => Response.json(body, { status, he
 /** The Discord Activity's sign-in: { code } in, { access_token } out. The client secret stays here. */
 export async function POST(request: Request) {
   if (!limit().consume(await clientAddress()).allowed) return answer({ error: "busy" }, 429);
-  const body = (await request.json().catch(() => null)) as { code?: unknown } | null;
+  const body = (await readLimitedJson(request, 1024)) as { code?: unknown } | null;
   const code = body?.code;
   if (typeof code !== "string" || !/^[\w-]{10,100}$/.test(code)) return answer({ error: "invalid" }, 400);
   const result = await exchangeDiscordCode(await getDb(), code);

@@ -1,7 +1,22 @@
 # Caddy's settings for docker-compose.https.yml. AUVYRA_DOMAIN comes from .env.
 {$AUVYRA_DOMAIN} {
-	reverse_proxy web:3000 {
-		# Passes the live stream and live updates on as they arrive, instead of in chunks.
-		flush_interval -1
+	# Importing a station is the one upload that can be big: a whole station, pictures and all.
+	handle /api/system/import {
+		request_body {
+			max_size 520MB
+		}
+		reverse_proxy web:3000
+	}
+
+	# Everything else is small: pictures are 10 MB at most. A bigger body is refused here, before
+	# it reaches Auvyra at all.
+	handle {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy web:3000 {
+			# Passes the live stream and live updates on as they arrive, instead of in chunks.
+			flush_interval -1
+		}
 	}
 }

@@ -6,7 +6,7 @@ import { can } from "../auth/permissions";
 import { fieldErrors, type FormResult } from "../forms";
 import { toSlug } from "../slug";
 import type { SystemConfig } from "../system-config";
-import { isEmailReady, queueSubscriptionConfirmation } from "./email";
+import { isEmailReady, mayRepeatEmail, queueSubscriptionConfirmation } from "./email";
 import { notify } from "./notifications";
 
 const text = (max: number) => z.string().trim().max(max);
@@ -106,8 +106,16 @@ export async function setRecordStatus(context: Context, kind: RecordKind, id: st
   return { ok: true };
 }
 
+/**
+ * What can be deleted from the community pages. Everything else stored as a record (staff notices,
+ * the mail queue, listeners' sessions and sign-in links, chat mutes) has its own rules and screens,
+ * and isn't reachable from here whatever kind is asked for.
+ */
+const DELETABLE: RecordKind[] = ["poll", "competition", "event", "shoutout", "comment", "subscriber"];
+
 /** Removes the record and everything attached to it, such as a poll's votes. */
 export async function deleteRecord(context: Context, kind: RecordKind, id: string): Promise<FormResult> {
+  if (!DELETABLE.includes(kind)) return DENIED;
   if (!allowed(context.user, kind)) return DENIED;
   if (!(await findOwned(context.db, context.stationId, id, kind))) return GONE;
   await context.db.records.deleteByParent(context.stationId, id);
@@ -257,7 +265,9 @@ export async function submitComment(db: DatabaseAdapter, stationId: string, targ
   const { website, name, body } = parsed.data;
   if (website) return { ok: true };
   const post = await db[target.kind].findById(target.id);
-  if (post?.stationId !== stationId) return { ok: false, message: "That post no longer exists." };
+  // Drafts and stories not out yet don't exist as far as visitors can tell, so they can't be commented on.
+  const visible = post?.status === "published" && post.publishedAt !== null && post.publishedAt <= new Date();
+  if (post?.stationId !== stationId || !visible) return { ok: false, message: "That post no longer exists." };
   const status = firstStatus(moderation, `${name} ${body}`);
   await db.records.create({ stationId, kind: "comment", parentId: target.id, value: target.kind, status, data: { name, body } });
   if (status === "pending") await notify(db, stationId, "comment", `${name} commented on ${post.title}`, "/dashboard/shoutouts?kind=comment");
@@ -280,7 +290,7 @@ export async function enterCompetition(db: DatabaseAdapter, stationId: string, i
     await db.records.create({ stationId, kind: "competition_entry", parentId: id, uniqueKey: `${id}:${email}`, status: "entered", data: { name, email, answer } });
   } catch (error) {
     if (!isConflictError(error)) throw error;
-    return { ok: false, message: "That email address has already entered." };
+    // The same reply either way, so this form can't be used to find out who has entered.
   }
   return { ok: true, message: "You are in. Good luck!" };
 }
@@ -326,7 +336,7 @@ export async function subscribe(db: DatabaseAdapter, station: Station, input: un
   } catch (error) {
     if (!isConflictError(error)) throw error;
     const existing = confirming ? await db.records.findByUniqueKey(stationId, "subscriber", email) : null;
-    if (existing?.status === "pending") await queueSubscriptionConfirmation(db, station, existing, email);
+    if (existing?.status === "pending" && mayRepeatEmail(`subscribe:${stationId}`, email)) await queueSubscriptionConfirmation(db, station, existing, email);
   }
   // The same reply either way, so this form cannot reveal who has signed up.
   return { ok: true, message: confirming ? "Check your inbox to confirm." : "Thanks for signing up." };

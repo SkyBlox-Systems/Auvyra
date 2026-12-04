@@ -1,6 +1,7 @@
 import "server-only";
 import type { DatabaseAdapter, Station } from "@auvyra/database";
 import { getDb } from "./db";
+import { readLimitedJson } from "./request-body";
 import { getEnv } from "./env";
 import { createRateLimiter, clientAddress, type RateLimiter } from "./rate-limit";
 import { loadSiteConfig, type SiteConfig } from "./site-config";
@@ -50,9 +51,12 @@ export function answer(body: unknown, status = 200, cacheSeconds = 0): Response 
   });
 }
 
-/** The browser checks before posting from another site, as the app does when run on the web. Public, and no cookies are involved. */
-export const preflight = () =>
-  new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400" } });
+/**
+ * A browser asks first before posting JSON from another site, and is told no: song requests, shoutouts,
+ * chat and notification settings come from the app, which isn't a web page and never asks. So a
+ * script on some other website can't make its visitors post to this station. (Reading stays open.)
+ */
+export const preflight = () => new Response(null, { status: 204, headers: { "Access-Control-Allow-Methods": "GET", "Access-Control-Max-Age": "86400" } });
 
 export const notReady = () => answer({ error: "not-ready", message: "This station isn't set up yet." }, 503);
 export const closedForMaintenance = (site: AppSite) =>
@@ -77,28 +81,9 @@ export async function allowed(name: string, perVisitor: number, shared: number):
   return limiter.consume(await clientAddress()).allowed;
 }
 
-/** Bodies are small JSON objects; anything else is refused before it's read in full. */
-export async function readJson(request: Request): Promise<unknown> {
-  const LIMIT = 16 * 1024;
-  if (Number(request.headers.get("content-length") ?? 0) > LIMIT) return null;
-  // The header can be left out or wrong, so the body is counted as it arrives, and dropped if it's too long.
-  const reader = request.body?.getReader();
-  if (!reader) return null;
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
-    if (done || !value) break;
-    size += value.byteLength;
-    if (size > LIMIT) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-  } catch {
-    return null;
-  }
-}
+/**
+ * Bodies are small JSON objects; anything else is refused before it's read in full. Sent as JSON, too:
+ * a browser can post plain text to another site without asking first, but never JSON.
+ */
+export const readJson = (request: Request): Promise<unknown> =>
+  (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() === "application/json" ? readLimitedJson(request) : Promise.resolve(null);

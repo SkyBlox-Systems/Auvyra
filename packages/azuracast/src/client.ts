@@ -475,7 +475,7 @@ export class AzuraCastClient {
   private nextHop(current: URL, location: string): URL {
     const next = new URL(location, current);
     const downgrade = current.protocol === "https:" && next.protocol !== "https:";
-    if (next.hostname !== current.hostname || downgrade) {
+    if (next.host !== current.host || downgrade) {
       throw new AzuraCastError("blocked_url", "AzuraCast redirected to a different address.");
     }
     return next;

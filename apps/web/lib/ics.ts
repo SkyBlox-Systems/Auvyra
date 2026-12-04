@@ -8,7 +8,7 @@ export interface CalendarEvent {
 }
 
 const utcStamp = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-const escapeText = (text: string) => text.replace(/[\\;,]/g, (character) => `\\${character}`).replace(/\r?\n/g, "\\n");
+const escapeText = (text: string) => text.replace(/[\\;,]/g, (character) => `\\${character}`).replace(/\r\n|\r|\n/g, "\\n");
 
 /** A calendar file that Google, Apple and Outlook calendars all accept. */
 export function buildCalendar(name: string, events: CalendarEvent[], now = new Date()): string {

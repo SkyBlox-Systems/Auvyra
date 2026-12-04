@@ -93,6 +93,10 @@ describe("polls", () => {
     expect(await castVote(db, other.id, id, "a", "stranger")).toMatchObject({ ok: false });
     expect(await deleteRecord({ ...(await context()), stationId: other.id }, "poll", id)).toMatchObject({ ok: false });
     expect(await deleteRecord(await context(), "poll", id)).toMatchObject({ ok: true });
+    // Only community records can be deleted from here, never staff notices or the mail queue.
+    const notice = await db.records.create({ stationId: station.id, kind: "notice", status: "active", data: {} });
+    expect(await deleteRecord(await context(), "notice", notice.id)).toMatchObject({ ok: false });
+    expect(await db.records.findById(notice.id)).not.toBeNull();
     expect(await db.records.count({ stationId, kind: "poll_vote" })).toBe(0);
   });
 
@@ -136,8 +140,10 @@ describe("moderation", () => {
     expect(await db.records.count({ stationId, kind: "shoutout" })).toBe(0);
   });
 
-  it("only takes comments on this station's own posts", async () => {
-    const post = await db.news.create({ stationId, title: "Hi", slug: "hi" });
+  it("only takes comments on this station's own published posts", async () => {
+    const draft = await db.news.create({ stationId, title: "Not yet", slug: "not-yet" });
+    expect(await submitComment(db, stationId, { kind: "news", id: draft.id }, { name: "Sam", body: "Nice one", website: "" }, moderation)).toMatchObject({ ok: false });
+    const post = await db.news.create({ stationId, title: "Hi", slug: "hi", status: "published", publishedAt: new Date(Date.now() - 1000) });
     expect(await submitComment(db, stationId, { kind: "news", id: post.id }, { name: "Sam", body: "Nice one", website: "" }, moderation)).toMatchObject({ ok: true });
     const other = await db.stations.create({ name: "Other", slug: randomUUID() });
     expect(await submitComment(db, other.id, { kind: "news", id: post.id }, { name: "Sam", body: "Nice one", website: "" }, moderation)).toMatchObject({ ok: false });
@@ -166,7 +172,9 @@ describe("competitions", () => {
   it("takes one entry per email, and needs the answer", async () => {
     const id = await open();
     expect(await enterCompetition(db, stationId, id, entry("sam@example.com"))).toMatchObject({ ok: true });
-    expect(await enterCompetition(db, stationId, id, entry("SAM@example.com"))).toMatchObject({ ok: false, message: "That email address has already entered." });
+    // A second entry gets the same reply, so the form can't tell anyone who has entered, but isn't stored.
+    expect(await enterCompetition(db, stationId, id, entry("SAM@example.com"))).toMatchObject({ ok: true });
+    expect(await db.records.count({ stationId, kind: "competition_entry", parentId: id })).toBe(1);
     expect(await enterCompetition(db, stationId, id, entry("alex@example.com", ""))).toMatchObject({ ok: false, fields: { answer: "Answer the question" } });
   });
 

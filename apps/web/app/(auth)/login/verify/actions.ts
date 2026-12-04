@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { safeNextPath } from "@/lib/auth/permissions";
 import { completeSignIn, endTwoFactorChallenge, readTwoFactorChallenge } from "@/lib/auth/sign-in";
 import { getDb } from "@/lib/db";
-import { clientAddress, createRateLimiter } from "@/lib/rate-limit";
+import { clientAddress, createRateLimiter, isSharedAddress } from "@/lib/rate-limit";
 import { recordFailedCode } from "@/lib/services/security";
 import { verifySecondFactor } from "@/lib/services/two-factor";
 
@@ -19,7 +19,10 @@ const EXPIRED = "That sign-in has run out of time. Sign in again.";
 export async function verifySignInCode(_previous: { error: string | null }, form: FormData): Promise<{ error: string | null }> {
   const userId = await readTwoFactorChallenge();
   if (!userId) return { error: EXPIRED };
-  if (!perAddress.consume(await clientAddress()).allowed || !perAccount.consume(userId).allowed || !perAccountDaily.consume(userId).allowed) {
+  // Only someone who has just given this account's password gets here, so the account's own limits are
+  // what matter. The address limit applies only to a real address, never to everyone at once.
+  const address = await clientAddress();
+  if ((!isSharedAddress(address) && !perAddress.consume(address).allowed) || !perAccount.consume(userId).allowed || !perAccountDaily.consume(userId).allowed) {
     return { error: "Too many attempts. Wait a few minutes, then try again." };
   }
 

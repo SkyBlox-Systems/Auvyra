@@ -16,6 +16,12 @@ export interface Embed {
 
 export const clip = (value: string, length: number) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 
+/**
+ * Text from listeners or track tags, made plain for Discord: its formatting characters are escaped,
+ * so "[Sign in again](https://…)" shows as typed instead of as a link to somewhere else.
+ */
+export const plain = (value: string) => value.replace(/[\\*_~`|>#[\]()-]/g, (character) => `\\${character}`).replace(/@(everyone|here)/gi, "@\u200b$1");
+
 /** The station's colour for embeds, if it's a hex colour. */
 export function colorOf(hex: string | undefined): number | undefined {
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined;
@@ -44,13 +50,13 @@ export function nowPlayingEmbed(info: NowPlayingInfo): Embed {
     return { title: `${info.station} is off air`, description: "Check back soon.", color: colorOf(info.color) };
   }
   const fields: Embed["fields"] = [];
-  if (info.live) fields.push({ name: "Live", value: clip(info.live, 100), inline: true });
+  if (info.live) fields.push({ name: "Live", value: clip(plain(info.live), 100), inline: true });
   if (info.listeners !== null) fields.push({ name: "Listening", value: String(info.listeners), inline: true });
-  if (info.next) fields.push({ name: "Up next", value: clip([info.next.title, info.next.artist].filter(Boolean).join(" · "), 200), inline: false });
+  if (info.next) fields.push({ name: "Up next", value: clip(plain([info.next.title, info.next.artist].filter(Boolean).join(" · ")), 200), inline: false });
   const thumbnail = httpsOnly(info.art);
   return {
-    title: clip(info.title || "Live radio", 256),
-    description: clip([info.artist, info.album && info.album !== info.title ? info.album : ""].filter(Boolean).join("\n") || info.station, 1000),
+    title: clip(plain(info.title || "Live radio"), 256),
+    description: clip(plain([info.artist, info.album && info.album !== info.title ? info.album : ""].filter(Boolean).join("\n") || info.station), 1000),
     url: info.siteUrl,
     color: colorOf(info.color),
     ...(thumbnail ? { thumbnail: { url: thumbnail } } : {}),
@@ -234,8 +240,8 @@ export function pollButtons(poll: PollInfo): ButtonRow[] {
 export function shoutoutEmbed(shoutout: { name: string; message: string; status: string }, by?: string): Embed {
   const state = shoutout.status === "approved" ? "Approved" : shoutout.status === "hidden" ? "Hidden" : "Waiting for approval";
   return {
-    title: `Shoutout from ${clip(shoutout.name, 80)}`,
-    description: clip(shoutout.message, 1000),
+    title: `Shoutout from ${clip(plain(shoutout.name), 80)}`,
+    description: clip(plain(shoutout.message), 1000),
     color: shoutout.status === "approved" ? 0x34d399 : shoutout.status === "hidden" ? 0x94a3b8 : 0xfbbf24,
     footer: { text: by ? `${state} by ${clip(by, 60)}` : state },
   };

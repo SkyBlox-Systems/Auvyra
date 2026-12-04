@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { PageBlocks } from "@/components/station/blocks";
 import { EmptyNote, PageBody, PageHero, RailSection } from "@/components/station/sections";
 import { formatDate, formatTime } from "@/lib/format";
-import { getPublicSite, pageMetadata, sitePage } from "@/lib/public-site";
+import { getPublicSite, pageMetadata, sitePage, queryText } from "@/lib/public-site";
 import { eventData } from "@/lib/services/community";
 import { getI18n } from "@/lib/i18n/server";
 
@@ -20,12 +20,13 @@ interface Result {
   note?: string;
 }
 
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { t, language } = await getI18n();
   const { db, station, config } = await getPublicSite();
   if (!config.features.search) notFound();
   const settings = sitePage(config, "search");
-  const query = ((await searchParams).q ?? "").trim().slice(0, 120);
+  // ?q=a&q=b gives a list, which is ignored, as on every other page, instead of crashing the page.
+  const query = queryText((await searchParams).q, 120);
   const stationId = station.id;
   const timezone = station.timezone;
   const matches = (value: string) => value.toLowerCase().includes(query.toLowerCase());

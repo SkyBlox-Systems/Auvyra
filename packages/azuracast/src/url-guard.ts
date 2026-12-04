@@ -14,6 +14,7 @@ forbidden.addSubnet("169.254.0.0", 16, "ipv4");
 forbidden.addSubnet("224.0.0.0", 4, "ipv4");
 forbidden.addSubnet("240.0.0.0", 4, "ipv4");
 forbidden.addAddress("100.100.100.200", "ipv4");
+forbidden.addAddress("168.63.129.16", "ipv4");
 forbidden.addAddress("::", "ipv6");
 forbidden.addSubnet("fe80::", 10, "ipv6");
 forbidden.addSubnet("ff00::", 8, "ipv6");
@@ -30,10 +31,19 @@ internal.addSubnet("198.18.0.0", 15, "ipv4");
 internal.addAddress("::1", "ipv6");
 internal.addSubnet("fc00::", 7, "ipv6");
 
-/** Unwraps IPv4 addresses embedded in `::ffff:0:0/96` and NAT64 `64:ff9b::/96`. */
+/**
+ * Unwraps IPv4 addresses embedded in `::ffff:0:0/96`, NAT64 `64:ff9b::/96`, the old IPv4-compatible
+ * `::a.b.c.d`, and 6to4 `2002:aabb:ccdd::/48`, so each is checked as the IPv4 address it reaches.
+ */
 function unwrapIPv4(address: string): string | null {
   const lower = address.toLowerCase();
-  const prefix = ["::ffff:", "64:ff9b::"].find((candidate) => lower.startsWith(candidate));
+  const sixToFour = /^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4})(:|$)/.exec(lower);
+  if (sixToFour) {
+    const high = Number.parseInt(sixToFour[1]!, 16);
+    const low = Number.parseInt(sixToFour[2]!, 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  }
+  const prefix = ["::ffff:", "64:ff9b::", "::"].find((candidate) => lower.startsWith(candidate) && (candidate !== "::" || isIP(lower.slice(2)) === 4));
   if (!prefix) return null;
   const tail = lower.slice(prefix.length);
   if (isIP(tail) === 4) return tail;

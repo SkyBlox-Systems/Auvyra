@@ -18,6 +18,9 @@ export async function saveUpdateConfigAction(input: unknown): Promise<FormResult
 }
 
 export async function checkForUpdateAction(): Promise<FormResult> {
+  // Visitors to the demo could otherwise make it ask auvyra.org as often as they liked.
+  const locked = demoLock();
+  if (locked) return locked;
   await requirePermission("system.manage");
   const state = await checkForUpdate(await getDb());
   revalidatePath("/dashboard/updates");

@@ -8,6 +8,7 @@ import { getDashboardContext } from "@/lib/auth/guards";
 import { can } from "@/lib/auth/permissions";
 import { getCurrentSessionId } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { isDemo } from "@/lib/demo/mode";
 import { isEmailReady } from "@/lib/services/email";
 import { loadEmailPreferences, NOTIFICATION_KINDS, type NotificationKind } from "@/lib/services/notifications";
 import { listOwnSessions } from "@/lib/services/security";
@@ -23,7 +24,8 @@ export default async function AccountPage() {
     isEmailReady(db, station.id),
     twoFactorStatus(db, user.id),
     loadSecurityPolicy(db),
-    getCurrentSessionId().then((current) => listOwnSessions(db, user.id, current)),
+    // Every visitor to the demo shares one account, so each sees only their own session there.
+    getCurrentSessionId().then(async (current) => (await listOwnSessions(db, user.id, current)).filter((session) => !isDemo() || session.current)),
   ]);
   const options = (Object.keys(NOTIFICATION_KINDS) as NotificationKind[]).filter((kind) => can(user.role, NOTIFICATION_KINDS[kind].permission)).map((kind) => ({ kind, label: NOTIFICATION_KINDS[kind].label }));
 

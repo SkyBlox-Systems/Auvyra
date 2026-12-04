@@ -22,8 +22,9 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME="::"
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
 ENV UPLOADS_DIR=/data/uploads
-# /updates is shared with the updater container. A new volume copies this folder, owner and all.
-RUN mkdir -p /data/uploads /updates && chown -R node:node /data /updates
+# The updater container shares two folders with this one. A new volume copies its folder, owner and all:
+# the inbox is this app's to write, and the outbox is the updater's, which this app only reads.
+RUN mkdir -p /data/uploads /updates/inbox /updates/outbox && chown -R node:node /data /updates/inbox
 COPY --chown=node:node scripts/check-requirements.sh ./check-requirements.sh
 # The patch notes the dashboard shows under What's New.
 COPY --chown=node:node CHANGELOG.md ./CHANGELOG.md

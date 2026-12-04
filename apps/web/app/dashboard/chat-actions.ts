@@ -2,6 +2,7 @@
 
 import { getDashboardContext } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
+import { demoLock } from "@/lib/demo/mode";
 import { hideChatMessage, muteChatSender, postStaffChat } from "@/lib/services/chat";
 
 async function context() {
@@ -10,6 +11,9 @@ async function context() {
 }
 
 export async function postStaffChatAction(message: unknown) {
+  // On the demo, visitors would be posting to the public chat as the station.
+  const locked = demoLock();
+  if (locked) return locked;
   return postStaffChat(await context(), message);
 }
 

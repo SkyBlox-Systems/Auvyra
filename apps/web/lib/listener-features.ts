@@ -1,4 +1,5 @@
 import "server-only";
+import { getEnv } from "./env";
 import { createHash, randomUUID } from "node:crypto";
 import { AzuraCastError } from "@auvyra/azuracast";
 import { cookies } from "next/headers";
@@ -97,7 +98,7 @@ export async function listenerId(create: boolean): Promise<string | null> {
   const existing = store.get(LISTENER_COOKIE)?.value;
   if (existing || !create) return existing ? digest(existing) : null;
   const id = randomUUID();
-  store.set(LISTENER_COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: YEAR_SECONDS });
+  store.set(LISTENER_COOKIE, id, { httpOnly: true, secure: getEnv().APP_URL.startsWith("https://"), sameSite: "lax", path: "/", maxAge: YEAR_SECONDS });
   return digest(id);
 }
 

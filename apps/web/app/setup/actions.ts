@@ -9,7 +9,7 @@ import { startSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { fieldErrors, type FormResult } from "@/lib/forms";
-import { clientAddress, createRateLimiter } from "@/lib/rate-limit";
+import { clientAddress, createRateLimiter, isSharedAddress } from "@/lib/rate-limit";
 import { saveBranding } from "@/lib/services/station";
 import { runSystemChecks, SETUP_COMPLETE_KEY, tokensMatch, type SystemReport } from "@/lib/setup";
 import { toSlug } from "@/lib/slug";
@@ -17,11 +17,17 @@ import { toSlug } from "@/lib/slug";
 const limiter = createRateLimiter({ limit: 20, windowMs: 15 * 60 * 1000 });
 const TOO_MANY = "Too many attempts. Try again in 15 minutes.";
 
+/** Per real address only: the setup token is long and random, and a shared limit would let anyone block setup. */
+async function underSetupLimit(): Promise<boolean> {
+  const address = await clientAddress();
+  return isSharedAddress(address) || limiter.consume(address).allowed;
+}
+
 /** Step 1: nothing about this server is revealed until the token is proven. */
 export async function checkSetupToken(token: string): Promise<{ ok: false; message: string } | { ok: true; report: SystemReport }> {
   const locked = demoLock();
   if (locked) return locked;
-  if (!limiter.consume(await clientAddress()).allowed) return { ok: false, message: TOO_MANY };
+  if (!(await underSetupLimit())) return { ok: false, message: TOO_MANY };
   const env = getEnv();
   if (!tokensMatch(String(token), env.SETUP_TOKEN)) return { ok: false, message: "That setup token is not correct." };
   const db = await getDb();
@@ -42,7 +48,7 @@ const setupSchema = z.object({
 export async function createOwner(input: unknown): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
-  if (!limiter.consume(await clientAddress()).allowed) return { ok: false, message: TOO_MANY };
+  if (!(await underSetupLimit())) return { ok: false, message: TOO_MANY };
 
   const parsed = setupSchema.safeParse(input);
   if (!parsed.success) return fieldErrors(parsed.error);

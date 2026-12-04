@@ -4,6 +4,8 @@ import { getOnAir, type ScheduledShow } from "@/lib/public-site";
 export const dynamic = "force-dynamic";
 
 const toShow = (show: ScheduledShow) => ({
+  // Lets the app follow a show for notifications. Added in 1.2.0.
+  id: show.showId,
   name: show.name,
   startsAt: show.startsAt.toISOString(),
   endsAt: show.endsAt.toISOString(),

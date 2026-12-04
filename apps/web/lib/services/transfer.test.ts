@@ -259,13 +259,37 @@ describe("importing", () => {
     expect(items[0]).toMatchObject({ action: "system.imported", actorId: context.user.id });
   });
 
-  it("lets listeners carry on with the same password", async () => {
+  it("moves listeners' accounts without their passwords, which they set again", async () => {
     const { listener } = await registerListener(source, station, { name: "Sam", email: "listener@example.com", password: PASSWORD, website: "" });
     await saveFavorite(source, station.id, listener!.id, "show", "show-1", { title: "Breakfast" });
     const { file } = await pack("everything");
+    // Not even the hash is in the file.
+    expect(JSON.stringify(file)).not.toContain("$argon2");
     await importStation(await staff(), file, { applyDesign: false });
-    expect(await authenticateListener(target, destination.id, "listener@example.com", PASSWORD)).toMatchObject({ ok: true, listener: { name: "Sam" } });
+    expect(await authenticateListener(target, destination.id, "listener@example.com", PASSWORD)).toMatchObject({ ok: false, message: expect.stringContaining("Forgot your password?") });
     expect(await target.records.count({ stationId: destination.id, kind: "favorite", parentId: listener!.id })).toBe(1);
+  });
+
+  it("takes in only what an export of the same kind holds, so a made-up file can't queue email or sign anyone in", async () => {
+    const { file } = await pack("website");
+    const now = new Date().toISOString();
+    const row = (kind: string, data: Record<string, unknown>) => ({ id: crypto.randomUUID(), stationId: station.id, kind, parentId: null, uniqueKey: null, value: null, status: "queued", data, createdAt: now, updatedAt: now });
+    const planted = {
+      ...file,
+      tables: {
+        ...file.tables,
+        records: [
+          ...(file.tables.records ?? []),
+          row("email", { to: "victim@example.com", subject: "Your account", text: "Sign in at https://attacker.example", html: "" }),
+          row("listener_session", { tokenHash: "x".repeat(64), expiresAt: "2099-01-01T00:00:00Z" }),
+          row("listener", { name: "Planted", email: "planted@example.com", passwordHash: "$argon2id$v=19$planted", verifiedAt: now }),
+        ],
+        contactSubmissions: [{ id: crypto.randomUUID(), stationId: station.id, name: "X", email: "x@example.com", subject: "", message: "Hi", status: "new", createdAt: now, updatedAt: now }],
+      },
+    };
+    const summary = await importStation(await staff(), planted, { applyDesign: false });
+    expect(summary?.invalid).toBeGreaterThanOrEqual(4);
+    for (const kind of ["email", "listener_session", "listener"] as const) expect(await target.records.count({ stationId: destination.id, kind })).toBe(0);
   });
 
   it("restores images, without overwriting one that is already there", async () => {

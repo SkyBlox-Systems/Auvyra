@@ -200,6 +200,14 @@ interface Context {
 
 const DENIED: FormResult = { ok: false, message: "Only an owner can change where files are stored." };
 
+/**
+ * Whether a blank secret may stand for the saved one: only with the same endpoint and access key.
+ * Otherwise the saved secret could be used to sign requests to a server of someone else's choosing.
+ */
+const sameAccount = (saved: { endpoint: string; accessKeyId: string }, typed: { endpoint: string; accessKeyId: string }) =>
+  saved.endpoint.replace(/\/+$/, "").toLowerCase() === typed.endpoint.replace(/\/+$/, "").toLowerCase() && saved.accessKeyId === typed.accessKeyId;
+const RETYPE: FormResult = { ok: false, fields: { secret: "Enter the secret again: the endpoint or access key has changed." } };
+
 /** Saves the settings, after checking they work when anything is to be stored there. */
 export async function saveStorage({ db, user, stationId }: Context, input: unknown): Promise<FormResult> {
   if (!can(user.role, "system.manage")) return DENIED;
@@ -207,6 +215,7 @@ export async function saveStorage({ db, user, stationId }: Context, input: unkno
   if (!parsed.success) return fieldErrors(parsed.error);
   const values = parsed.data;
   const current = await loadSaved(db, stationId);
+  if (!values.secret && current.secret && !sameAccount(current, values)) return RETYPE;
   const secret = values.secret ? encryptSecret(values.secret, getEnv().ENCRYPTION_KEY, secretContext(stationId)) : current.secret;
   const next: Saved = { endpoint: values.endpoint, region: values.region, bucket: values.bucket, prefix: values.prefix, accessKeyId: values.accessKeyId, secret, pathStyle: values.pathStyle, media: values.media, backups: values.backups };
   const using = next.media || next.backups;
@@ -232,6 +241,7 @@ export async function testStorage({ db, user, stationId }: Context, input: unkno
   const values = parsed.data;
   const current = await loadSaved(db, stationId);
   if (!values.endpoint || !values.bucket || !values.accessKeyId || !(values.secret || current.secret)) return { ok: false, message: "Fill in the endpoint, bucket, access key and secret first." };
+  if (!values.secret && !sameAccount(current, values)) return RETYPE;
   try {
     const plain = values.secret || decryptSecret(current.secret, getEnv().ENCRYPTION_KEY, secretContext(stationId));
     await proveBucket({ client: clientFor(values, plain), bucket: values.bucket, prefix: values.prefix ? `${values.prefix}/` : "", media: false, backups: false });

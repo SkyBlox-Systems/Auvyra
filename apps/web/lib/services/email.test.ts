@@ -93,12 +93,15 @@ describe("email settings", () => {
     expect(JSON.stringify(loaded)).not.toContain(stored!.secret!);
   });
 
-  it("keeps the saved password when the box is left empty", async () => {
+  it("keeps the saved password when the box is left empty, but only for the same server and account", async () => {
     await saveEmailSettings(await context(), SETTINGS);
     const before = (await db.integrations.find(station.id, "smtp"))!.secret;
-    await saveEmailSettings(await context(), { ...SETTINGS, host: "other.example.com", password: "" });
-    const after = await db.integrations.find(station.id, "smtp");
-    expect(after).toMatchObject({ secret: before, config: { host: "other.example.com" } });
+    await saveEmailSettings(await context(), { ...SETTINGS, fromName: "Renamed FM", password: "" });
+    expect(await db.integrations.find(station.id, "smtp")).toMatchObject({ secret: before, config: { fromName: "Renamed FM" } });
+    // Another server, or the same one without encryption, needs the password typed again.
+    expect(await saveEmailSettings(await context(), { ...SETTINGS, host: "other.example.com", password: "" })).toMatchObject({ ok: false, fields: { password: expect.any(String) } });
+    expect(await saveEmailSettings(await context(), { ...SETTINGS, security: "none", password: "" })).toMatchObject({ ok: false, fields: { password: expect.any(String) } });
+    expect(await db.integrations.find(station.id, "smtp")).toMatchObject({ secret: before, config: { host: "mail.example.com" } });
   });
 
   it("is for those who manage integrations", async () => {
@@ -118,10 +121,10 @@ describe("email settings", () => {
     expect(await queueEmail(db, station.id, "a@example.com", SIMPLE)).toBe(false);
   });
 
-  it("says what went wrong without repeating what the server said", async () => {
-    await saveEmailSettings(await context(), { ...SETTINGS, host: "127.0.0.1", port: 1, security: "none" });
+  it("won't connect to a mail server on a private network unless that's allowed", async () => {
+    await saveEmailSettings(await context(), { ...SETTINGS, host: "127.0.0.1", port: 1, security: "none", password: "smtp-secret" });
     const result = await sendTestEmail(await context());
-    expect(result).toEqual({ ok: false, message: "Could not reach the mail server. Check the address and port." });
+    expect(result).toEqual({ ok: false, message: expect.stringContaining("private network") });
     expect((await db.integrations.find(station.id, "smtp"))?.status).toBe("error");
   });
 });

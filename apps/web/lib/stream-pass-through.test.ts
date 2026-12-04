@@ -79,4 +79,25 @@ describe("passing an http stream through an https website", () => {
     expect(listenersPassedThrough()).toBe(MOST_PER_ADDRESS);
     expect(typeof takeListenerPlace("198.51.100.7")).toBe("object");
   });
+
+  it("has no per-address limit when every visitor shares one address", async () => {
+    const { takeListenerPlace, MOST_PER_ADDRESS } = await load("https://radio.example.com");
+    const places = Array.from({ length: MOST_PER_ADDRESS * 3 }, () => takeListenerPlace("direct"));
+    expect(places.every((place) => typeof place === "object")).toBe(true);
+  });
+
+  it("gives the place back when a listener stops taking the audio", async () => {
+    const { listenerBody, listenersPassedThrough, takeListenerPlace } = await load("https://radio.example.com");
+    const place = takeListenerPlace("198.51.100.9");
+    if (typeof place !== "object") throw new Error("no place");
+    const before = listenersPassedThrough();
+    // A stream that never ends, read by nobody.
+    const source = new ReadableStream<Uint8Array>({ pull: (controller) => controller.enqueue(new Uint8Array(1024)) });
+    const body = listenerBody(source, place, new AbortController().signal, 50);
+    const reader = body.getReader();
+    await reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(listenersPassedThrough()).toBe(before - 1);
+    await expect(reader.read()).rejects.toThrow("stopped taking");
+  });
 });

@@ -292,6 +292,12 @@ describe("SSRF protection", () => {
     expect(isAddressAllowed("169.254.169.254", { allowPrivateNetworks: true })).toBe(false);
     expect(isAddressAllowed("::ffff:169.254.169.254", { allowPrivateNetworks: true })).toBe(false);
     expect(isAddressAllowed("64:ff9b::a9fe:a9fe", { allowPrivateNetworks: true })).toBe(false);
+    // Azure's WireServer, and IPv4 hidden in the old IPv4-compatible and 6to4 forms.
+    expect(isAddressAllowed("168.63.129.16", { allowPrivateNetworks: true })).toBe(false);
+    expect(isAddressAllowed("::169.254.169.254", { allowPrivateNetworks: true })).toBe(false);
+    expect(isAddressAllowed("2002:a9fe:a9fe::1", { allowPrivateNetworks: true })).toBe(false);
+    expect(isAddressAllowed("2002:7f00:1::", {})).toBe(false);
+    expect(isAddressAllowed("2002:cb00:7109::1", {})).toBe(true);
   });
 
   it("allows public addresses", () => {

@@ -12,6 +12,7 @@ export function UpdateSettingsForm({
   automatic,
   allowedByServer,
   follow,
+  canFollowMain,
   when,
   testerEmail,
   hasInviteCode,
@@ -20,6 +21,8 @@ export function UpdateSettingsForm({
   automatic: boolean;
   allowedByServer: boolean;
   follow: "main" | "releases";
+  /** Only a development copy can follow main: a public install takes signed releases only. */
+  canFollowMain: boolean;
   when: "soon" | "overnight";
   testerEmail: string;
   hasInviteCode: boolean;
@@ -69,12 +72,14 @@ export function UpdateSettingsForm({
             </span>
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Follow">
-              <Select value={values.follow} onChange={(event) => set({ follow: event.target.value as typeof values.follow })}>
-                <option value="main">Every change pushed to GitHub</option>
-                <option value="releases">Releases only</option>
-              </Select>
-            </Field>
+            {canFollowMain && (
+              <Field label="Follow" hint="Every change needs AUVYRA_UPDATE_CHANNEL=main on the updater.">
+                <Select value={values.follow} onChange={(event) => set({ follow: event.target.value as typeof values.follow })}>
+                  <option value="main">Every change pushed to GitHub</option>
+                  <option value="releases">Signed releases only</option>
+                </Select>
+              </Field>
+            )}
             <Field label="Install">
               <Select value={values.when} onChange={(event) => set({ when: event.target.value as typeof values.when })}>
                 <option value="soon">As soon as it&apos;s out</option>

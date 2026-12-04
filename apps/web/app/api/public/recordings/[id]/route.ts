@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import { clientAddress } from "@/lib/rate-limit";
 import { openPublicRecording } from "@/lib/services/listen-again";
 import { loadSiteConfig } from "@/lib/site-config";
-import { takeListenerPlace } from "@/lib/stream-pass-through";
+import { listenerBody, takeListenerPlace } from "@/lib/stream-pass-through";
 
 export const dynamic = "force-dynamic";
 
@@ -40,26 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const { recording, audio } = opened;
-  const reader = audio.body.getReader();
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          place.release();
-          controller.close();
-        } else controller.enqueue(value);
-      } catch (error) {
-        place.release();
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      place.release();
-      await reader.cancel(reason).catch(() => undefined);
-    },
-  });
-  request.signal.addEventListener("abort", () => place.release(), { once: true });
+  const body = listenerBody(audio.body, place, request.signal);
 
   const upstreamType = audio.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
   const headers = new Headers({

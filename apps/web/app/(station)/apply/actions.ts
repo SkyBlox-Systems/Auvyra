@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/lib/db";
+import { demoLock } from "@/lib/demo/mode";
 import { getEnv } from "@/lib/env";
 import type { FormResult } from "@/lib/forms";
 import { clientAddress, createRateLimiter } from "@/lib/rate-limit";
@@ -23,5 +24,7 @@ async function sendApplicationUntranslated(input: unknown): Promise<FormResult> 
 }
 
 export async function sendApplication(input: unknown): Promise<FormResult> {
+  const locked = demoLock();
+  if (locked) return locked;
   return translated(await sendApplicationUntranslated(input));
 }

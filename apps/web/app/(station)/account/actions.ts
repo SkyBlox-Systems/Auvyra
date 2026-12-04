@@ -3,10 +3,9 @@
 import { demoLock } from "@/lib/demo/mode";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
-import { getEnv } from "@/lib/env";
 import type { FormResult } from "@/lib/forms";
 import { clearAccountCookie, getCurrentListener, readAccountCookie, setAccountCookie } from "@/lib/listener-session";
-import { clientAddress, createRateLimiter } from "@/lib/rate-limit";
+import { clientAddress, createRateLimiter, createSlowdown, isSharedAddress, passwordChecks, pause } from "@/lib/rate-limit";
 import {
   authenticateListener,
   changeListenerPassword,
@@ -32,15 +31,30 @@ import { loadSiteConfig } from "@/lib/site-config";
 import { translated } from "@/lib/i18n/server";
 
 const WINDOW_MS = 15 * 60 * 1000;
-// Without a trusted proxy every visitor shares one key, so that limit has to be looser.
 const perVisitor = createRateLimiter({ limit: 10, windowMs: WINDOW_MS });
-const shared = createRateLimiter({ limit: 150, windowMs: WINDOW_MS });
+// Without a trusted proxy every visitor shares one address. Only what sends email has a limit on that
+// (looser, and across everyone), because a flood of sign-ups would otherwise be a flood of email.
+// Signing in, and links with a token, have no shared limit, so nobody can lock every listener out.
+const mailShared = createRateLimiter({ limit: 150, windowMs: WINDOW_MS });
+// Guesses at one account, or by one signed-in listener, are slowed down rather than refused.
+const perAccount = createSlowdown({ after: 5, maxDelayMs: 8000, windowMs: WINDOW_MS });
+const perListener = createRateLimiter({ limit: 10, windowMs: WINDOW_MS });
 
 const BUSY: FormResult = { ok: false, message: "That is a lot of attempts. Please try again later." };
 const CLOSED: FormResult = { ok: false, message: "Accounts are not available right now." };
 
-async function underLimit(): Promise<boolean> {
-  return (getEnv().TRUST_PROXY ? perVisitor : shared).consume(await clientAddress()).allowed;
+/** "mail" for what sends email, "any" for the rest. */
+async function underLimit(kind: "mail" | "any" = "any"): Promise<boolean> {
+  const address = await clientAddress();
+  if (!isSharedAddress(address)) return perVisitor.consume(address).allowed;
+  return kind === "mail" ? mailShared.consume("everyone").allowed : true;
+}
+
+/** A password check, slowed down for an account that's being guessed at, and queued with every other. */
+async function checkListenerPassword<T>(email: unknown, check: () => Promise<T>): Promise<T | null> {
+  const key = String(email ?? "").trim().toLowerCase().slice(0, 254);
+  await pause(perAccount.delayFor(key));
+  return passwordChecks()(check);
 }
 
 async function currentSite() {
@@ -55,7 +69,7 @@ async function currentSite() {
 async function signUpActionUntranslated(input: unknown): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
-  if (!(await underLimit())) return BUSY;
+  if (!(await underLimit("mail"))) return BUSY;
   const site = await currentSite();
   if (!site) return CLOSED;
   const { listener, ...result } = await registerListener(site.db, site.station, input);
@@ -67,7 +81,11 @@ async function signInActionUntranslated(input: { email?: unknown; password?: unk
   if (!(await underLimit())) return BUSY;
   const site = await currentSite();
   if (!site) return CLOSED;
-  const result = await authenticateListener(site.db, site.station.id, input.email, input.password);
+  const result = await checkListenerPassword(input.email, () => authenticateListener(site.db, site.station.id, input.email, input.password));
+  if (!result) return BUSY;
+  const key = String(input.email ?? "").trim().toLowerCase();
+  if (result.ok) perAccount.succeeded(key);
+  else perAccount.failed(key);
   if (!result.ok) {
     if (result.unverified) await resendVerification(site.db, site.station, input.email);
     return { ok: false, message: result.message };
@@ -87,7 +105,7 @@ export async function signOutListenerAction(): Promise<void> {
 async function forgotPasswordActionUntranslated(email: unknown): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
-  if (!(await underLimit())) return BUSY;
+  if (!(await underLimit("mail"))) return BUSY;
   const site = await currentSite();
   if (!site) return CLOSED;
   if (!(await isEmailReady(site.db, site.station.id))) return { ok: false, message: "This station cannot send email yet, so ask the team to help." };
@@ -115,17 +133,22 @@ async function updateNameActionUntranslated(name: unknown): Promise<FormResult> 
 }
 
 async function changeAccountPasswordActionUntranslated(input: { current?: unknown; next?: unknown }): Promise<FormResult> {
-  if (!(await underLimit())) return BUSY;
   const [site, listener] = await Promise.all([currentSite(), getCurrentListener()]);
-  return site && listener ? changeListenerPassword(site.db, listener, input) : CLOSED;
+  if (!site || !listener) return CLOSED;
+  if (!perListener.consume(listener.id).allowed) return BUSY;
+  const result = (await passwordChecks()(() => changeListenerPassword(site.db, listener, input))) ?? BUSY;
+  // Every session ended with the old password, this one too, so it starts again here.
+  if (result.ok) await setAccountCookie(await startListenerSession(site.db, site.station.id, listener.id));
+  return result;
 }
 
 /** Asks for the password again, because a borrowed browser should not be able to do this. */
 async function deleteAccountActionUntranslated(password: unknown): Promise<FormResult> {
-  if (!(await underLimit())) return BUSY;
   const [site, listener] = await Promise.all([currentSite(), getCurrentListener()]);
   if (!site || !listener) return CLOSED;
-  const check = await authenticateListener(site.db, site.station.id, listener.email, password);
+  if (!perListener.consume(listener.id).allowed) return BUSY;
+  const check = await passwordChecks()(() => authenticateListener(site.db, site.station.id, listener.email, password));
+  if (!check) return BUSY;
   if (!check.ok) return { ok: false, fields: { password: "That password is not right." } };
   await deleteListener(site.db, site.station.id, listener.id);
   await clearAccountCookie();

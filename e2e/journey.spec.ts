@@ -1116,14 +1116,21 @@ test.describe("system settings", () => {
   });
 
   test("follows every change on GitHub, hands it to the updater only with tester details, and can follow releases instead", async () => {
-    mkdirSync(UPDATES_DIR, { recursive: true });
+    // The station writes requests to the updater's inbox, and reads its status from the outbox.
+    mkdirSync(path.join(UPDATES_DIR, "outbox"), { recursive: true });
     const COMMIT = "c0ffee1111111111111111111111111111111111";
-    const updaterSays = (state: string, extra = "") => writeFileSync(path.join(UPDATES_DIR, "status"), `STATE=${state}\nSTEP=\nFROM=\nMESSAGE=\nFINISHED_AT=\n${extra}HEARTBEAT=${new Date().toISOString()}\n`);
+    const updaterSays = (state: string, extra = "") =>
+      writeFileSync(path.join(UPDATES_DIR, "outbox", "status"), `STATE=${state}\nSTEP=\nFROM=\nMESSAGE=\nFINISHED_AT=\n${extra}HEARTBEAT=${new Date().toISOString()}\n`);
 
     await page.goto("/dashboard/updates");
     await expect(page.getByRole("heading", { name: "Updates" })).toBeVisible();
     await expect(page.locator("main")).toContainText("Not checked yet.");
     await expect(page.locator("main")).toContainText("The updater isn't running");
+    // Signed releases are the default. A development copy, like this one, can follow every change instead.
+    await expect(page.getByLabel("Follow")).toHaveValue("releases");
+    await page.getByLabel("Follow").selectOption("main");
+    await page.getByRole("button", { name: "Save update settings" }).click();
+    await expect(page.getByText("Update settings saved.")).toBeVisible();
     await page.getByRole("button", { name: "Check now" }).click();
     await expect(page.getByRole("status").filter({ hasText: "A new change is on GitHub: c0ffee1" })).toBeVisible();
     await expect(page.locator("main")).toContainText("Fix the schedule");
@@ -1149,11 +1156,11 @@ test.describe("system settings", () => {
     await page.getByRole("button", { name: "Update now" }).click();
     await page.getByRole("button", { name: "Install the change c0ffee1 now? The site restarts." }).click();
     await expect(page.getByText("The change c0ffee1 is downloaded.")).toBeVisible();
-    const request = readFileSync(path.join(UPDATES_DIR, "request"), "utf8");
+    const request = readFileSync(path.join(UPDATES_DIR, "inbox", "request"), "utf8");
     expect(request).toContain("CHANNEL=main\n");
     expect(request).toContain(`COMMIT=${COMMIT}\n`);
     expect(request).toContain("FILE=incoming/auvyra-c0ffee1.zip\n");
-    expect(readFileSync(path.join(UPDATES_DIR, "incoming", "auvyra-c0ffee1.zip"), "utf8")).toBe("PK a stand-in for the release zip");
+    expect(readFileSync(path.join(UPDATES_DIR, "inbox", "incoming", "auvyra-c0ffee1.zip"), "utf8")).toBe("PK a stand-in for the release zip");
 
     // Once the updater has installed that commit, the station is up to date.
     updaterSays("done", `VERSION=c0ffee1\nINSTALLED_COMMIT=${COMMIT}\n`);
@@ -1380,19 +1387,25 @@ test.describe("sessions", () => {
     await expect(page).toHaveURL(/\/dashboard\/settings$/);
   });
 
-  test("rate limits repeated login failures", async () => {
+  test("slows down guesses at an account, but never locks out the right password", async () => {
     const guest = await context.browser()!.newContext({ baseURL: BASE_URL });
     const login = await guest.newPage();
     await login.goto("/login");
-    let limited = false;
-    for (let attempt = 0; attempt < 10 && !limited; attempt += 1) {
-      await login.locator('[name="email"]').fill("limited@example.com");
-      await login.locator('[name="password"]').fill("wrong");
+    // Someone guesses at the owner's account. Fewer than ten, so no sign-in alert is sent.
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await login.locator('[name="email"]').fill(EMAIL);
+      await login.locator('[name="password"]').fill("a-wrong-password");
       await login.getByRole("button", { name: "Sign in" }).click();
-      await login.waitForTimeout(400);
-      limited = ((await login.locator("main").textContent()) ?? "").includes("Too many attempts");
+      await expect(login.locator("main")).toContainText("That email and password do not match.");
+      await expect(login.locator("main")).not.toContainText("Too many attempts");
     }
-    expect(limited).toBe(true);
+    // The owner still gets in, only a little slower.
+    const started = Date.now();
+    await login.locator('[name="email"]').fill(EMAIL);
+    await login.locator('[name="password"]').fill(PASSWORD);
+    await login.getByRole("button", { name: "Sign in" }).click();
+    await expect(login).toHaveURL(/\/dashboard/);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
     await guest.close();
   });
 });
@@ -1527,7 +1540,7 @@ test.describe("listener features", () => {
     await expect(await settledMain()).toContainText("1 vote");
   });
 
-  test("runs a competition, refuses a second entry and draws a winner", async () => {
+  test("runs a competition, keeps one entry per email and draws a winner", async () => {
     await page.goto("/dashboard/competitions/new");
     await page.getByLabel("Title").fill("Win festival tickets");
     await page.getByLabel("Prize").fill("Two weekend passes");
@@ -1552,11 +1565,13 @@ test.describe("listener features", () => {
     await enter();
     await expect(page.getByText("You are in. Good luck!")).toBeVisible();
     await page.reload();
+    // A second entry gets the same reply, so nobody can find out who has entered, but only one is kept.
     await enter();
-    await expect(page.getByText("That email address has already entered.")).toBeVisible();
+    await expect(page.getByText("You are in. Good luck!")).toBeVisible();
 
     await page.goto(`/dashboard${path}`);
     await expect(await settledMain()).toContainText("robin@example.com");
+    await expect(page.locator("main").getByText("robin@example.com")).toHaveCount(1);
     await page.getByRole("button", { name: "Draw a winner" }).click();
     await expect(page.getByText("Winner: Robin Entrant.")).toBeVisible();
 

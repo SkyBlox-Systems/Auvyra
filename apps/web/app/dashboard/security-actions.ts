@@ -6,8 +6,9 @@ import { renderSVG } from "uqr";
 import { requirePermission, requireUser } from "@/lib/auth/guards";
 import { getCurrentSessionId } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { checkSucceeded, mayCheck, TOO_MANY_CHECKS } from "@/lib/session-checks";
 import type { FormResult } from "@/lib/forms";
-import { signOutOtherOwnSessions, signOutOwnSession } from "@/lib/services/security";
+import { recordFailedCode, signOutOtherOwnSessions, signOutOwnSession } from "@/lib/services/security";
 import {
   beginTwoFactorSetup,
   confirmTwoFactorSetup,
@@ -47,22 +48,44 @@ export async function beginTwoFactorSetupAction(): Promise<SetupStart> {
 export async function confirmTwoFactorSetupAction(input: { code: string; password: string }): Promise<RecoveryResult> {
   const locked = demoLock();
   if (locked) return locked;
-  return confirmTwoFactorSetup(await getDb(), await requireUser(), input);
+  const user = await requireUser();
+  if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
+  const db = await getDb();
+  const result = await confirmTwoFactorSetup(db, user, input);
+  if (result.ok) {
+    checkSucceeded(user.id);
+    // Any other device signed in with only the password is signed out, so it has to pass the code too.
+    await signOutOtherOwnSessions(db, user, await getCurrentSessionId());
+  }
+  return result;
 }
 
 export async function disableTwoFactorAction(input: { password: string; code: string }): Promise<FormResult> {
   const locked = demoLock();
   if (locked) return locked;
-  return refreshing(await disableTwoFactor(await getDb(), await requireUser(), input), "/dashboard/account");
+  const user = await requireUser();
+  if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
+  const result = await disableTwoFactor(await getDb(), user, input);
+  if (result.ok) checkSucceeded(user.id);
+  return refreshing(result, "/dashboard/account");
 }
 
 export async function replaceRecoveryCodesAction(code: string): Promise<RecoveryResult> {
   const locked = demoLock();
   if (locked) return locked;
-  return refreshing(await replaceRecoveryCodes(await getDb(), await requireUser(), code), "/dashboard/account");
+  const user = await requireUser();
+  if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
+  const db = await getDb();
+  const result = await replaceRecoveryCodes(db, user, code);
+  // Only the code is asked for here, so a wrong one is reported like a wrong code at sign-in.
+  if (result.ok) checkSucceeded(user.id);
+  else await recordFailedCode(db, user).catch(() => undefined);
+  return refreshing(result, "/dashboard/account");
 }
 
 export async function signOutDeviceAction(sessionId: string): Promise<FormResult> {
+  const locked = demoLock();
+  if (locked) return locked;
   const user = await requireUser();
   return refreshing(await signOutOwnSession(await getDb(), user, sessionId, await getCurrentSessionId()), "/dashboard/account");
 }

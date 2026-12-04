@@ -4,8 +4,9 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerListener, setShowReminder } from "./accounts";
 import { runAnnouncements } from "./announcer";
+import { appDevicesFor, notifyAppDevices, saveAppDevice } from "./app-push";
 import { hideChatMessage, muteChatSender, postChat, postStaffChat, readChat } from "./chat";
-import { pauseEmailQueue, saveEmailSettings, sendQueuedEmails, type OutgoingEmail } from "./email";
+import { mailServerAddress, pauseEmailQueue, saveEmailSettings, sendQueuedEmails, type OutgoingEmail } from "./email";
 import { dismissNotice, noticesFor, saveNotice } from "./notices";
 import { listNotifications } from "./notifications";
 import { flushViews, mostRead, recordView, viewsByPost } from "./views";
@@ -234,6 +235,9 @@ describe("announcements", () => {
   it("reminds a listener before a show they saved, once", async () => {
     const { listener } = await registerListener(db, station, { name: "Robin", email: "robin@example.com", password: "a-long-listener-password", website: "" });
     await saveEmailSettings({ db, station, user: await makeUser("owner") }, EMAIL);
+    // Reminders only go to an address its listener has confirmed.
+    const account = (await db.records.findById(listener!.id))!;
+    await db.records.update(account.id, { data: { ...account.data, verifiedAt: new Date().toISOString() } });
     const now = new Date("2030-06-12T09:50:00.000Z");
     const show = await db.shows.create({ stationId: station.id, name: "Breakfast", slug: randomUUID(), timezone: "UTC", startDate: "2030-06-12", startTime: "10:00", durationMinutes: 60, status: "active" });
     await setShowReminder(db, station.id, listener!.id, show.id, { title: "Breakfast" }, true);
@@ -322,5 +326,93 @@ describe("team notices", () => {
     await saveNotice(poster, null, { ...input, title: "Mine" });
     expect((await listNotifications(db, station.id, poster.user)).unread).toBe(0);
     expect((await listNotifications(db, station.id, await makeUser("owner"))).items.map((item) => item.title)).toContain("New notice: Mine");
+  });
+});
+
+describe("notifications in the app", () => {
+  const token = (name: string) => `ExponentPushToken[${name}-xxxxxxxxxxxx]`;
+
+  /** Stands in for Expo: records what was sent, and says a phone is gone when asked to. */
+  function expo(gone: string[] = []) {
+    const sent: { to: string; title: string; body: string; data: Record<string, string> }[] = [];
+    const push = async (_url: string, init: RequestInit) => {
+      const batch = JSON.parse(String(init.body)) as typeof sent;
+      sent.push(...batch);
+      return Response.json({ data: batch.map((item) => (gone.includes(item.to) ? { status: "error", details: { error: "DeviceNotRegistered" } } : { status: "ok" })) });
+    };
+    return { sent, push };
+  }
+
+  it("keeps what a phone follows, changes it, and forgets the phone when it follows nothing", async () => {
+    expect((await saveAppDevice(db, station.id, { token: "not-a-token", live: true })).ok).toBe(false);
+    expect(await saveAppDevice(db, station.id, { token: token("a"), live: true })).toEqual({ ok: true });
+    expect(await saveAppDevice(db, station.id, { token: token("a"), live: false, shows: ["s1", "s1"] })).toEqual({ ok: true });
+    const [device] = await appDevicesFor(db, station.id, () => true);
+    expect(device).toMatchObject({ live: false, shows: ["s1"] });
+    expect(await saveAppDevice(db, station.id, { token: token("a") })).toEqual({ ok: true });
+    expect(await appDevicesFor(db, station.id, () => true)).toEqual([]);
+  });
+
+  it("tells phones following a show, or every show, when it starts, once", async () => {
+    const now = new Date("2030-06-12T10:01:00.000Z");
+    const breakfast = await db.shows.create({ stationId: station.id, name: "Breakfast", slug: randomUUID(), timezone: "UTC", startDate: "2030-06-12", startTime: "10:00", durationMinutes: 60, status: "active" });
+    await saveAppDevice(db, station.id, { token: token("fan"), shows: [breakfast.id] });
+    await saveAppDevice(db, station.id, { token: token("all"), allShows: true });
+    await saveAppDevice(db, station.id, { token: token("other"), shows: ["another-show"] });
+    const { sent, push } = expo();
+    await runAnnouncements(db, { now, push });
+    await runAnnouncements(db, { now: new Date(now.getTime() + 60_000), push });
+    expect(sent.map((item) => item.to).sort()).toEqual([token("all"), token("fan")]);
+    expect(sent[0]).toMatchObject({ title: "Breakfast is on air", data: { station: "https://radio.example.com", screen: "listen" } });
+  });
+
+  it("tells phones when a DJ goes live, alongside a webhook reading the same change", async () => {
+    await saveWebhook(await staff(), { id: null, name: "Discord", format: "discord", events: ["live.started"], url: "https://discord.com/api/webhooks/1/x" });
+    await saveAppDevice(db, station.id, { token: token("live"), live: true });
+    const { sent, push } = expo();
+    const posted: string[] = [];
+    const deliver = async (_url: string, body: unknown) => {
+      posted.push((body as { embeds: { title: string }[] }).embeds[0]!.title);
+      return 204;
+    };
+    const states = [
+      { isLive: false, streamerName: "" },
+      { isLive: true, streamerName: "DJ Ana" },
+      { isLive: true, streamerName: "DJ Ana" },
+    ];
+    for (const [index, state] of states.entries()) await runAnnouncements(db, { now: new Date(Date.UTC(2030, 0, 1, 12, index)), deliver, push, live: async () => state });
+    expect(sent.map((item) => item.title)).toEqual(["DJ Ana is live"]);
+    expect(posted).toEqual(["DJ Ana is live on Test FM"]);
+  });
+
+  it("forgets a phone that has removed the app", async () => {
+    await saveAppDevice(db, station.id, { token: token("gone"), live: true });
+    await saveAppDevice(db, station.id, { token: token("here"), live: true });
+    const devices = await appDevicesFor(db, station.id, () => true);
+    const { push } = expo([token("gone")]);
+    expect(await notifyAppDevices(db, devices, { title: "t", body: "b", data: {} }, push)).toEqual({ sent: 1, forgotten: 1 });
+    expect((await appDevicesFor(db, station.id, () => true)).map((device) => device.token)).toEqual([token("here")]);
+  });
+});
+
+describe("the mail server's password", () => {
+  it("is only kept from a blank box for the same server and account", async () => {
+    const context = { db, station, user: await makeUser("owner") };
+    expect(await saveEmailSettings(context, { ...EMAIL, username: "news@example.com", password: "the-real-password" })).toMatchObject({ ok: true });
+    // Someone who can change the settings points them at their own server, leaving the password blank.
+    expect(await saveEmailSettings(context, { ...EMAIL, host: "mail.attacker.example", security: "none", username: "news@example.com", password: "" })).toMatchObject({
+      ok: false,
+      fields: { password: expect.stringContaining("Enter the password again") },
+    });
+    expect(await saveEmailSettings(context, { ...EMAIL, username: "news@example.com", fromName: "Renamed", password: "" })).toMatchObject({ ok: true });
+    expect((await db.integrations.find(station.id, "smtp"))?.secret).toBeTruthy();
+  });
+
+  it("can't be sent to a private or reserved address", async () => {
+    await expect(mailServerAddress("127.0.0.1", false)).rejects.toThrow();
+    await expect(mailServerAddress("169.254.169.254", false)).rejects.toThrow();
+    await expect(mailServerAddress("[::1]", false)).rejects.toThrow();
+    expect(await mailServerAddress("127.0.0.1", true)).toBe("127.0.0.1");
+    expect(await mailServerAddress("203.0.113.25", false)).toBe("203.0.113.25");
   });
 });

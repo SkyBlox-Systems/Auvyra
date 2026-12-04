@@ -2,6 +2,7 @@ import { expandShows, isConflictError, type DatabaseAdapter, type Station } from
 import { formatTime } from "../format";
 import { listenerFromRecord } from "./accounts";
 import { isEmailReady, queueEmail, renderEmail, siteLink } from "./email";
+import { appDevicesFor, hasAppDevices, notifyAppDevices, type PushFetch } from "./app-push";
 import { hasEvent, sendEvent, type Deliver } from "./webhooks";
 
 const MINUTE_MS = 60 * 1000;
@@ -21,6 +22,8 @@ export interface AnnouncerOptions {
   deliver?: Deliver;
   /** What AzuraCast says is on air now. Left out, live DJs are not announced. */
   live?: (stationId: string) => Promise<LiveState | null>;
+  /** Sends app notifications through Expo. Tests pass a stand-in. */
+  push?: PushFetch;
 }
 
 /** Records that an announcement went out. False means it already had, from here or before a restart. */
@@ -46,16 +49,24 @@ const plain = (html: string, length: number) => {
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 };
 
-async function announceShows(db: DatabaseAdapter, station: Station, now: Date, deliver?: Deliver) {
+/** Shows that have just started, with who presents them. */
+async function startingShows(db: DatabaseAdapter, station: Station, now: Date) {
   const shows = await db.shows.listActive(station.id);
   const starting = expandShows(shows, new Date(now.getTime() - START_WINDOW_MS), new Date(now.getTime() + MINUTE_MS)).filter(
     (item) => item.startsAt <= now && item.startsAt.getTime() > now.getTime() - START_WINDOW_MS,
   );
-  for (const item of starting) {
+  return Promise.all(
+    starting.map(async (item) => {
+      const show = shows.find((candidate) => candidate.id === item.showId);
+      const presenters = show?.presenterIds.length ? await db.presenters.findByIds(show.presenterIds) : [];
+      return { item, show, names: presenters.map((presenter) => presenter.name).join(" and ") };
+    }),
+  );
+}
+
+async function announceShows(db: DatabaseAdapter, station: Station, now: Date, deliver?: Deliver) {
+  for (const { item, show, names } of await startingShows(db, station, now)) {
     if (!(await once(db, station.id, `show:${item.showId}:${item.startsAt.toISOString()}`))) continue;
-    const show = shows.find((candidate) => candidate.id === item.showId);
-    const presenters = show?.presenterIds.length ? await db.presenters.findByIds(show.presenterIds) : [];
-    const names = presenters.map((presenter) => presenter.name).join(" and ");
     await sendEvent(
       db,
       station,
@@ -88,16 +99,46 @@ async function announcePosts(db: DatabaseAdapter, station: Station, now: Date, d
 
 const lastLive = new Map<string, LiveState>();
 
-async function announceLive(db: DatabaseAdapter, station: Station, now: Date, live: NonNullable<AnnouncerOptions["live"]>, deliver?: Deliver) {
+/**
+ * Reads who's on air, and returns them only if they've just gone live. Read once a minute and shared
+ * by webhooks and app notifications, since a second reading would never see the change.
+ */
+async function justWentLive(station: Station, live: NonNullable<AnnouncerOptions["live"]>): Promise<LiveState | null> {
   const state = await live(station.id);
-  if (!state) return;
+  if (!state) return null;
   const before = lastLive.get(station.id);
   lastLive.set(station.id, state);
   // The first reading after a restart only sets the baseline.
-  if (!before || !state.isLive || (before.isLive && before.streamerName === state.streamerName)) return;
+  if (!before || !state.isLive || (before.isLive && before.streamerName === state.streamerName)) return null;
+  return state;
+}
+
+async function announceLive(db: DatabaseAdapter, station: Station, now: Date, state: LiveState, deliver?: Deliver) {
   if (!(await once(db, station.id, `live:${state.streamerName}:${now.toISOString().slice(0, 16)}`))) return;
   const name = state.streamerName || "A live DJ";
   await sendEvent(db, station, "live.started", { title: `${name} is live on ${station.name}`, url: siteLink("/listen") }, { deliver });
+}
+
+/** Where a tapped notification takes the app: the station, by its website's address. */
+const stationData = () => ({ station: new URL(siteLink("/")).origin, screen: "listen" });
+
+/** Tells phones that follow a show, or every show, that it has started. */
+async function notifyShows(db: DatabaseAdapter, station: Station, now: Date, push?: PushFetch) {
+  for (const { item, names } of await startingShows(db, station, now)) {
+    if (!(await once(db, station.id, `push:show:${item.showId}:${item.startsAt.toISOString()}`))) continue;
+    const devices = await appDevicesFor(db, station.id, (device) => device.allShows || device.shows.includes(item.showId));
+    if (devices.length === 0) continue;
+    await notifyAppDevices(db, devices, { title: `${item.name} is on air`, body: names ? `With ${names} on ${station.name}. Tap to listen.` : `On ${station.name} now. Tap to listen.`, data: stationData() }, push);
+  }
+}
+
+/** Tells phones that asked when a DJ goes live. */
+async function notifyLive(db: DatabaseAdapter, station: Station, now: Date, state: LiveState, push?: PushFetch) {
+  if (!(await once(db, station.id, `push:live:${state.streamerName}:${now.toISOString().slice(0, 16)}`))) return;
+  const devices = await appDevicesFor(db, station.id, (device) => device.live);
+  if (devices.length === 0) return;
+  const name = state.streamerName || "A live DJ";
+  await notifyAppDevices(db, devices, { title: `${name} is live`, body: `On ${station.name} now. Tap to listen.`, data: stationData() }, push);
 }
 
 /** Emails listeners who asked, shortly before a show they saved begins. */
@@ -142,9 +183,14 @@ export async function runAnnouncements(db: DatabaseAdapter, options: AnnouncerOp
   const { items: stations } = await db.stations.list({ perPage: 100 });
   for (const station of stations) {
     const steps: (() => Promise<void>)[] = [() => sendReminders(db, station, now)];
+    const pushing = await hasAppDevices(db, station.id).catch(() => false);
+    const webhookLive = Boolean(options.live) && (await hasEvent(db, station.id, "live.started"));
+    const wentLive = options.live && (webhookLive || pushing) ? await justWentLive(station, options.live).catch(() => null) : null;
     if (await hasEvent(db, station.id, "show.started")) steps.push(() => announceShows(db, station, now, options.deliver));
     if (await hasEvent(db, station.id, "post.published")) steps.push(() => announcePosts(db, station, now, options.deliver));
-    if (options.live && (await hasEvent(db, station.id, "live.started"))) steps.push(() => announceLive(db, station, now, options.live!, options.deliver));
+    if (wentLive && webhookLive) steps.push(() => announceLive(db, station, now, wentLive, options.deliver));
+    if (pushing) steps.push(() => notifyShows(db, station, now, options.push));
+    if (wentLive && pushing) steps.push(() => notifyLive(db, station, now, wentLive, options.push));
     for (const step of steps) await step().catch(() => undefined);
     await pruneOld(db, station.id).catch(() => undefined);
   }

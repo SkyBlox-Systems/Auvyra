@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDashboardContext, requirePermission, requireUser } from "@/lib/auth/guards";
 import { getCurrentSessionId, startSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { checkSucceeded, mayCheck, TOO_MANY_CHECKS } from "@/lib/session-checks";
 import type { FormResult } from "@/lib/forms";
 import { addApplicationNote, deleteApplication, saveApplicationsConfig, setApplicationStatus } from "@/lib/services/applications";
 import { deleteMedia, MAX_UPLOAD_BYTES, uploadMedia } from "@/lib/services/media";
@@ -52,9 +53,13 @@ export async function changePasswordAction(input: unknown): Promise<FormResult> 
   const locked = demoLock();
   if (locked) return locked;
   const user = await requireUser();
+  if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
   const result = await changeOwnPassword({ db: await getDb(), user }, input);
   // Every session was revoked, so this device needs a new one to stay signed in.
-  if (result.ok) await startSession(user.id);
+  if (result.ok) {
+    checkSucceeded(user.id);
+    await startSession(user.id);
+  }
   return result;
 }
 

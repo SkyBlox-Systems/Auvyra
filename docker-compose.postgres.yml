@@ -3,7 +3,7 @@
 # Run `node scripts/generate-env.mjs` first. See the PostgreSQL Setup docs.
 services:
   web:
-    image: ghcr.io/skyblox-systems/auvyra:1.1.0
+    image: ghcr.io/skyblox-systems/auvyra:1.2.0
     build: .
     restart: unless-stopped
     depends_on:
@@ -26,7 +26,9 @@ services:
       AZURACAST_ALLOW_PRIVATE_NETWORKS: "${AZURACAST_ALLOW_PRIVATE_NETWORKS:-false}"
     volumes:
       - uploads:/data
-      - updates:/updates
+      # The web container leaves update requests in the inbox, and only reads the updater's status from the outbox.
+      - update-inbox:/updates/inbox
+      - update-outbox:/updates/outbox:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -58,21 +60,33 @@ services:
   # so it's kept to that one job; the web container never gets Docker access. To update by hand
   # instead, run `docker compose stop updater`. See the Updates docs.
   updater:
-    image: docker:28-cli
+    # Pinned by digest: this container can use Docker, so it only ever runs this exact image.
+    image: docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
+    depends_on:
+      - web
     restart: unless-stopped
     command: ["sh", "-c", "while :; do cp /repo/scripts/updater/updater.sh /tmp/updater.sh && sh /tmp/updater.sh; sleep 30; done"]
     environment:
+      # Which updates this server takes: releases, signed by Auvyra. "main" is for development copies only.
+      AUVYRA_UPDATE_CHANNEL: "${AUVYRA_UPDATE_CHANNEL:-releases}"
       AUVYRA_COMPOSE_FILE: docker-compose.postgres.yml
       AUVYRA_UPDATES_URL: "${AUVYRA_UPDATES_URL:-https://auvyra.org/api/updates}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/repo
+      # Its own work, backups and the code kept for a rollback. The web container never mounts this.
       - updates:/updates
+      - update-inbox:/inbox:ro
+      - update-outbox:/outbox
     security_opt:
       - no-new-privileges:true
 
 volumes:
-  # Updates waiting to be installed, the updater's log, and the database backups it takes first.
+  # The updater's own: its work, the code kept for a rollback, and the database backups it takes first.
   updates:
+  # Update requests and downloads, written by the web container.
+  update-inbox:
+  # The updater's status and log, read by the web container.
+  update-outbox:
   uploads:
   postgres-data:

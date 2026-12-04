@@ -5,6 +5,8 @@
 **/*.tsbuildinfo
 .git
 .agent
+.claude
+apps/web/data
 .env
 .env.*
 !.env.example

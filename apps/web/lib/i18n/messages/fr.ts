@@ -351,7 +351,6 @@ const messages: Messages = {
   "That competition no longer exists.": "Ce concours n'existe plus.",
   "That did not send.": "L'envoi a échoué.",
   "That did not work.": "Cela n'a pas fonctionné.",
-  "That email address has already entered.": "Cette adresse e-mail a déjà participé.",
   "That is a lot of attempts. Please try again later.": "Cela fait beaucoup de tentatives. Réessayez plus tard.",
   "That is a lot of messages. Please try again later.": "Cela fait beaucoup de messages. Réessayez plus tard.",
   "That is a lot of requests. Please try again later.": "Cela fait beaucoup de demandes. Réessayez plus tard.",
@@ -488,6 +487,7 @@ const messages: Messages = {
   "{minutes} min read": "{minutes} min de lecture",
   "{name} home": "Accueil de {name}",
   "{title} by {artist}": "{title} par {artist}",
+  "This account was moved from another server, so it needs a new password. Use Forgot your password? to set one.": "Ce compte a été transféré depuis un autre serveur, il lui faut donc un nouveau mot de passe. Utilisez Mot de passe oublié ? pour en choisir un.",
 };
 
 export default messages;

@@ -147,6 +147,7 @@ export default async function UpdatesPage() {
           automatic={config.automatic}
           allowedByServer={config.allowedByServer}
           follow={config.follow}
+          canFollowMain={buildChannel() !== "public"}
           when={config.when}
           testerEmail={config.testerEmail}
           hasInviteCode={config.hasInviteCode}
