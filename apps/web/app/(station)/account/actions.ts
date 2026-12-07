@@ -67,7 +67,7 @@ async function currentSite() {
 }
 
 async function signUpActionUntranslated(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   if (!(await underLimit("mail"))) return BUSY;
   const site = await currentSite();
@@ -103,7 +103,7 @@ export async function signOutListenerAction(): Promise<void> {
 }
 
 async function forgotPasswordActionUntranslated(email: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   if (!(await underLimit("mail"))) return BUSY;
   const site = await currentSite();

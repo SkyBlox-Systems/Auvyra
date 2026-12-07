@@ -24,33 +24,33 @@ function refreshing<Result extends FormResult>(path: string, result: Result): Re
 }
 
 export async function createUserAction(input: unknown): Promise<UserResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/users", await createUser(await context(), input));
 }
 export async function setUserRoleAction(id: string, role: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/users", await setUserRole(await context(), id, role));
 }
 export async function setUserEnabledAction(id: string, enabled: boolean) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/users", await setUserEnabled(await context(), id, Boolean(enabled)));
 }
 export async function resetUserPasswordAction(id: string): Promise<UserResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return resetUserPassword(await context(), id);
 }
 export async function deleteUserAction(id: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/users", await deleteUser(await context(), id));
 }
 
 export async function changePasswordAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
@@ -64,7 +64,7 @@ export async function changePasswordAction(input: unknown): Promise<FormResult> 
 }
 
 export async function uploadMediaAction(form: FormData): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const file = form.get("file");
   if (!(file instanceof File)) return { ok: false, message: "Choose a file first." };
@@ -90,31 +90,31 @@ export async function saveApplicationsConfigAction(input: unknown) {
 }
 
 export async function controlStationAction(action: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, stationId } = await context();
   return refreshing("/dashboard/autodj", await controlStation(user, stationId, action));
 }
 export async function removeQueueItemAction(id: number) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, stationId } = await context();
   return refreshing("/dashboard/autodj", await removeQueueItem(user, stationId, id));
 }
 export async function togglePlaylistAction(id: number) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, stationId } = await context();
   return refreshing("/dashboard/playlists", await togglePlaylist(user, stationId, id));
 }
 export async function removeRequestAction(id: number) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, stationId } = await context();
   return refreshing("/dashboard/requests", await removeRequest(user, stationId, id));
 }
 export async function clearRequestsAction() {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, stationId } = await context();
   return refreshing("/dashboard/requests", await clearRequests(user, stationId));
@@ -123,7 +123,7 @@ export async function clearRequestsAction() {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function signOutOtherSessionsAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   await requirePermission("system.manage");
   const sessionId = await getCurrentSessionId();

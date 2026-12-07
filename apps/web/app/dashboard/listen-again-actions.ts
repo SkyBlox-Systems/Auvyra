@@ -9,7 +9,7 @@ import { setRecordingHidden } from "@/lib/services/listen-again";
 
 /** Hides a recording from Listen again, or shows it again. */
 export async function setRecordingHiddenAction(id: unknown, hide: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, station } = await getDashboardContext();
   const result = await setRecordingHidden({ db: await getDb(), user, stationId: station.id }, id, hide === true);

@@ -19,19 +19,19 @@ function refreshing(result: FormResult): FormResult {
 }
 
 export async function saveSeasonalAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await saveSeasonal(await context(), input));
 }
 
 export async function addAnnouncementAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await addAnnouncement(await context(), input));
 }
 
 export async function deleteAnnouncementAction(id: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await deleteAnnouncement(await context(), String(id)));
 }

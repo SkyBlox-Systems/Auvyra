@@ -10,7 +10,7 @@ const { ChangelogText } = await import("../components/dashboard/changelog-text")
 describe("the patch notes", () => {
   it("reads the real changelog into versions, newest first, with their sections", () => {
     const versions = parseChangelog(readFileSync(fileURLToPath(new URL("../../../CHANGELOG.md", import.meta.url)), "utf8"));
-    expect(versions[0]?.version).toBe("1.2.0");
+    expect(versions[0]?.version).toBe("1.3.0");
     expect(versions.map((entry) => entry.version)).toContain("1.0.0");
     const first = versions.find((entry) => entry.version === "1.0.0")!;
     expect(first.intro).toEqual(["The first public version."]);

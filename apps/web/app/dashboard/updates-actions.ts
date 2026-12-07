@@ -8,7 +8,7 @@ import type { FormResult } from "@/lib/forms";
 import { checkForUpdate, moveToPublic, requestUpdate, saveUpdateConfig } from "@/lib/services/updates";
 
 export async function saveUpdateConfigAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("system.manage");
   const { station } = await getDashboardContext();
@@ -19,7 +19,7 @@ export async function saveUpdateConfigAction(input: unknown): Promise<FormResult
 
 export async function checkForUpdateAction(): Promise<FormResult> {
   // Visitors to the demo could otherwise make it ask auvyra.org as often as they liked.
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   await requirePermission("system.manage");
   const state = await checkForUpdate(await getDb());
@@ -28,7 +28,7 @@ export async function checkForUpdateAction(): Promise<FormResult> {
 }
 
 export async function moveToPublicAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("system.manage");
   const { station } = await getDashboardContext();
@@ -38,7 +38,7 @@ export async function moveToPublicAction(): Promise<FormResult> {
 }
 
 export async function updateNowAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("system.manage");
   const { station } = await getDashboardContext();

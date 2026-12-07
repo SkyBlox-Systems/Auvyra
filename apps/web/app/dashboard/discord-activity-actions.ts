@@ -8,7 +8,7 @@ import type { FormResult } from "@/lib/forms";
 import { saveDiscordActivity } from "@/lib/services/discord-activity";
 
 export async function saveDiscordActivityAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("integrations.manage");
   const { station } = await getDashboardContext();

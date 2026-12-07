@@ -19,11 +19,11 @@ export async function savePollAction(id: string | null, input: unknown) {
 }
 
 export async function saveCompetitionAction(id: string | null, input: unknown) {
-  return saveCompetition(await context(), id, demoSafe(input));
+  return saveCompetition(await context(), id, await demoSafe(input));
 }
 
 export async function saveEventAction(id: string | null, input: unknown) {
-  return saveEvent(await context(), id, demoSafe(input));
+  return saveEvent(await context(), id, await demoSafe(input));
 }
 
 export async function setRecordStatusAction(kind: unknown, id: string, status: unknown) {

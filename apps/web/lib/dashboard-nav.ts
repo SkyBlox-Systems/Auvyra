@@ -35,6 +35,7 @@ import {
   UserRound,
   Shield,
   Sparkles,
+  Star,
   Smartphone,
   Snowflake,
   StickyNote,
@@ -121,6 +122,7 @@ export const dashboardNav: DashboardNavGroup[] = [
     items: [
       { title: "Site Builder", href: "/builder", icon: Palette, status: "available", summary: "Design your whole website: theme, header, footer, homepage, pages and features.", permission: "appearance.manage" },
       { title: "Listener App", href: "/dashboard/app", icon: Smartphone, status: "available", summary: "How your station looks in the Auvyra app for phones: colour, tabs, and your own links.", permission: "appearance.manage" },
+      { title: "Promotions", href: "/dashboard/promotions", icon: Star, status: "available", summary: "Your station, and its events and offers, on auvyra.org's promotions page.", permission: "system.manage" },
       { title: "Seasonal Theme", href: "/dashboard/seasonal", icon: Snowflake, status: "available", summary: "Snow, festive colours, decorations and a Christmas countdown, on the dates you choose.", permission: "appearance.manage" },
       { title: "Navigation", href: "/dashboard/navigation", icon: Menu, status: "available", summary: "Control the menu on your public station website.", permission: "appearance.manage" },
       { title: "Integrations", href: "/dashboard/integrations", icon: Plug, status: "available", summary: "Connect AzuraCast and your mail server, and test each connection.", permission: "integrations.manage" },

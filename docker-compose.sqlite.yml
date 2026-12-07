@@ -3,7 +3,7 @@
 # Run `node scripts/generate-env.mjs` first. See the SQLite Setup docs.
 services:
   web:
-    image: ghcr.io/skyblox-systems/auvyra:1.2.0
+    image: ghcr.io/skyblox-systems/auvyra:1.3.0
     build: .
     restart: unless-stopped
     ports:

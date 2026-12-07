@@ -9,7 +9,7 @@ import { recoverOwnerAccount, type RecoveryOutcome } from "@/lib/services/recove
 const limiter = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
 
 export async function recoverOwnerAction(input: { token: string; email: string }): Promise<RecoveryOutcome> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   // The setup token is long and random, so the limit only keeps one visitor from hammering the page. It
   // applies to a real address only: without a trusted proxy everyone shares one, and limiting that

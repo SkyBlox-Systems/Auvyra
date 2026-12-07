@@ -67,10 +67,22 @@ try {
 
   // The image built for the release, by digest, so a tag moved later changes nothing.
   const [owner, name] = IMAGE.replace("ghcr.io/", "").split("/");
-  const versions = JSON.parse(gh("api", "--paginate", "--slurp", `orgs/${owner}/packages/container/${name}/versions`)).flat();
-  const built = versions.find((item) => item.metadata?.container?.tags?.includes(version));
-  if (!built || !/^sha256:[0-9a-f]{64}$/.test(built.name)) throw new Error(`There's no ${IMAGE}:${version} image yet. Wait for the image workflow to finish, then sign.`);
-  const image = `${IMAGE}@${built.name}`;
+  let digest = null;
+  try {
+    const versions = JSON.parse(gh("api", "--paginate", "--slurp", `orgs/${owner}/packages/container/${name}/versions`)).flat();
+    digest = versions.find((item) => item.metadata?.container?.tags?.includes(version))?.name ?? null;
+  } catch {
+    // The CLI may not be allowed to read packages (read:packages). The registry itself answers for a public image.
+    const token = (await (await fetch(`https://ghcr.io/token?scope=repository:${owner}/${name}:pull`)).json()).token;
+    const response = await fetch(`https://ghcr.io/v2/${owner}/${name}/manifests/${version}`, {
+      method: "HEAD",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" },
+    });
+    if (response.status === 401 || response.status === 403) throw new Error(`${IMAGE} is private, so stations can't download it either. Make the package public on GitHub, then sign.`);
+    digest = response.headers.get("docker-content-digest");
+  }
+  if (!digest || !/^sha256:[0-9a-f]{64}$/.test(digest)) throw new Error(`There's no ${IMAGE}:${version} image yet. Wait for the image workflow to finish, then sign.`);
+  const image = `${IMAGE}@${digest}`;
 
   const manifest = JSON.stringify({ name: "auvyra", channel: "releases", version, commit, sha256, image });
   const signature = sign(null, Buffer.from(manifest), privateKey).toString("base64");
@@ -79,7 +91,7 @@ try {
   writeFileSync(path.join(work, "release.json"), manifest);
   writeFileSync(path.join(work, "release.json.sig"), signature);
   gh("release", "upload", tag, "-R", REPO, "--clobber", path.join(work, "release.json"), path.join(work, "release.json.sig"));
-  console.log(`Signed ${tag}: commit ${commit.slice(0, 7)}, zip ${sha256.slice(0, 12)}…, image ${built.name.slice(0, 19)}…`);
+  console.log(`Signed ${tag}: commit ${commit.slice(0, 7)}, zip ${sha256.slice(0, 12)}…, image ${digest.slice(0, 19)}…`);
   console.log("Uploaded release.json and release.json.sig to the release. auvyra.org offers it to stations from now on.");
 } finally {
   rmSync(work, { recursive: true, force: true });

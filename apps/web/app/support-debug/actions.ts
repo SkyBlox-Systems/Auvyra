@@ -16,7 +16,7 @@ export type DebugResult = { ok: boolean; message?: string };
 
 /** Opens the debug page for the Auvyra team, with the code from a support report. */
 export async function openDebugAction(code: string): Promise<DebugResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   if (!limits.address.consume(await clientAddress()).allowed || !limits.everyone.consume("all").allowed) {
     return { ok: false, message: "Too many tries. Wait a while, then try again." };

@@ -18,13 +18,13 @@ function refreshing(result: FormResult): FormResult {
 }
 
 export async function saveLiveConfigAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await saveLiveConfig(await context(), input));
 }
 
 export async function removeLiveAccountAction(userId: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await removeLiveAccount(await context(), String(userId)));
 }

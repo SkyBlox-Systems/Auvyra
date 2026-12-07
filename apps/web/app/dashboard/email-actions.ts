@@ -20,19 +20,19 @@ function refreshing(path: string, result: FormResult): FormResult {
 }
 
 export async function saveEmailSettingsAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/integrations", await saveEmailSettings(await context(), input));
 }
 
 export async function removeEmailSettingsAction() {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/integrations", await removeEmailSettings(await context()));
 }
 
 export async function sendTestEmailAction() {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/integrations", await sendTestEmail(await context()));
 }
@@ -42,13 +42,13 @@ export async function saveCampaignAction(id: string | null, input: unknown) {
 }
 
 export async function sendCampaignTestAction(id: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return sendCampaignTest(await context(), id);
 }
 
 export async function sendCampaignAction(id: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing("/dashboard/newsletter", await sendCampaign(await context(), id));
 }

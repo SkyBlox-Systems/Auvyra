@@ -18,19 +18,19 @@ function refreshing(result: FormResult): FormResult {
 }
 
 export async function saveWebhookAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await saveWebhook(await context(), input));
 }
 
 export async function removeWebhookAction(id: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await removeWebhook(await context(), String(id)));
 }
 
 export async function testWebhookAction(id: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return testWebhook(await context(), String(id));
 }

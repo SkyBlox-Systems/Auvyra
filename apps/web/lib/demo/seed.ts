@@ -7,9 +7,10 @@ import { saveContent } from "../services/content";
 import { saveDiscordActivity } from "../services/discord-activity";
 import { savePresenter } from "../services/presenters";
 import { saveShow } from "../services/shows";
+import { importStation, type StationFile } from "../services/transfer";
 import { SETUP_COMPLETE_KEY } from "../setup";
 import { loadSiteConfig, saveSiteConfig } from "../site-config";
-import { DEMO_LOGIN } from "./mode";
+import { DEMO_LOGIN, isChristmasDay } from "./mode";
 
 /**
  * The demo station: what every visitor finds after each reset. Everything goes through the same
@@ -41,7 +42,19 @@ async function connectAzuraCast(db: DatabaseAdapter, stationId: string, baseUrl:
 
 export async function seedDemo(
   db: DatabaseAdapter,
-  options: { appUrl: string; azuracastUrl: string; azuracastStation: string; discord?: { applicationId: string; clientSecret: string }; now?: Date },
+  options: {
+    appUrl: string;
+    azuracastUrl: string;
+    azuracastStation: string;
+    /** Played instead of azuracastStation on Christmas Day, UK time. */
+    christmasStation?: string;
+    discord?: { applicationId: string; clientSecret: string };
+    /** The demo's real owner, made alongside the shared login. */
+    owner?: { email: string; password: string };
+    /** What the real owner saved as the demo's starting point, used instead of the sample content. */
+    startingPoint?: StationFile | null;
+    now?: Date;
+  },
 ): Promise<void> {
   const now = options.now ?? new Date();
   const art = (name: string) => `${options.appUrl.replace(/\/$/, "")}/demo-art/${name}.svg`;
@@ -56,14 +69,35 @@ export async function seedDemo(
   const context = { db, user: owner, stationId: station.id };
 
   if (options.azuracastUrl) {
+    // On Christmas Day, the Christmas station, when there is one. Resets are on the hour, UK time in
+    // winter, so it starts at midnight on the 25th and ends at midnight on the 26th.
+    const which = options.christmasStation && isChristmasDay(now) ? options.christmasStation : options.azuracastStation;
     // A demo without its stream still works as a dashboard to look around.
-    await connectAzuraCast(db, station.id, options.azuracastUrl, options.azuracastStation).catch(() => undefined);
+    await connectAzuraCast(db, station.id, options.azuracastUrl, which).catch(() => undefined);
   }
+
+  // The real owner: an account of their own, made fresh each time, which nothing is locked for.
+  const realOwner = options.owner
+    ? await db.users.create({ name: "Demo owner", email: options.owner.email, passwordHash: await hashPassword(options.owner.password), role: "owner" }).catch(() => null)
+    : null;
 
   // The demo as a Discord Activity, from the server's settings, since visitors can't change integrations.
   if (options.discord?.applicationId && options.discord.clientSecret) {
     const result = await saveDiscordActivity(context, { enabled: true, applicationId: options.discord.applicationId, clientSecret: options.discord.clientSecret });
     if (!result.ok) console.error("The demo's Discord Activity settings were refused:", result.message ?? JSON.stringify(result.fields ?? {}));
+  }
+
+  // What the real owner made the starting point comes back instead of the sample content.
+  if (options.startingPoint) {
+    const restored = await importStation({ db, user: realOwner ?? owner, station }, options.startingPoint, { applyDesign: true }).catch((error: unknown) => {
+      console.error("The demo's saved starting point couldn't be restored, so it uses the sample content:", error instanceof Error ? error.message : error);
+      return null;
+    });
+    if (restored) {
+      await db.settings.set("global", SETUP_COMPLETE_KEY, true);
+      await db.activityLogs.record({ stationId: station.id, actorId: null, action: "demo.reset", summary: "The demo started again from its saved starting point" });
+      return;
+    }
   }
 
   const site = await loadSiteConfig(db, station.id);

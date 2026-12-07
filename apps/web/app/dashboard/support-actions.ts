@@ -18,7 +18,7 @@ export async function prepareSupportReportAction(): Promise<SupportPreview> {
 
 /** Sends what the admin looked over and kept. */
 export async function sendSupportReportAction(input: unknown): Promise<SupportResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("system.manage");
   const { station } = await getDashboardContext();
@@ -28,7 +28,7 @@ export async function sendSupportReportAction(input: unknown): Promise<SupportRe
 /** Reads a conversation with the Auvyra team, after adding a reply to it if there is one. */
 export async function supportConversationAction(reference: string, text: string | null): Promise<ConversationResult> {
   if (text !== null) {
-    const locked = demoLock();
+    const locked = await demoLock();
     if (locked) return { ok: false, message: locked.message };
   }
   await requirePermission("system.manage");
@@ -37,7 +37,7 @@ export async function supportConversationAction(reference: string, text: string 
 
 /** Stops the Auvyra team's debug access straight away. */
 export async function endDebugAccessAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("system.manage");
   const { station } = await getDashboardContext();

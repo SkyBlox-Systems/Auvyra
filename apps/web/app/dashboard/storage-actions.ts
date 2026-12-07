@@ -19,25 +19,25 @@ function refreshing(result: FormResult): FormResult {
 }
 
 export async function saveStorageAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await saveStorage(await context(), input));
 }
 
 export async function testStorageAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return testStorage(await context(), input);
 }
 
 export async function forgetStorageAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await forgetStorage(await context()));
 }
 
 export async function moveUploadsAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await moveUploadsToBucket(await context()));
 }

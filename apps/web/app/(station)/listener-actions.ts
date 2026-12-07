@@ -80,7 +80,7 @@ async function enterCompetitionActionUntranslated(id: string, input: unknown): P
 }
 
 async function subscribeActionUntranslated(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   if (!(await underFormLimit())) return BUSY;
   const site = await currentStation();
@@ -109,7 +109,7 @@ export async function votePollAction(pollId: unknown, optionId: unknown) {
 }
 
 export async function sendShoutoutAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return translated(await sendShoutoutActionUntranslated(input));
 }
@@ -119,13 +119,13 @@ export async function sendChatAction(input: unknown): Promise<FormResult> {
 }
 
 export async function sendCommentAction(kind: "news" | "articles", id: string, input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return translated(await sendCommentActionUntranslated(kind, id, input));
 }
 
 export async function enterCompetitionAction(id: string, input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return translated(await enterCompetitionActionUntranslated(id, input));
 }

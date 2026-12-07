@@ -1,11 +1,12 @@
 import "server-only";
-import { readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { closeDb, getDb, holdDb } from "../db";
 import { getEnv } from "../env";
 import { pauseEmailQueue } from "../services/email";
 import { isSetupComplete } from "../setup";
-import { nextReset } from "./mode";
+import { parseStationFile, type StationFile } from "../services/transfer";
+import { demoOwnerEmail, nextReset } from "./mode";
 import { seedDemo } from "./seed";
 
 /**
@@ -22,11 +23,43 @@ function sqliteFile(): string {
 
 const uploadsDir = () => process.env.UPLOADS_DIR ?? path.join(process.cwd(), "data", "uploads");
 
+/**
+ * What the demo's real owner saved as its starting point: a station export, beside the database file,
+ * which survives the reset. Without one, the demo starts from its sample content.
+ */
+export const startingPointFile = () => path.join(path.dirname(path.resolve(sqliteFile())), "demo-starting-point.json");
+
+async function readStartingPoint(): Promise<StationFile | null> {
+  const text = await readFile(startingPointFile(), "utf8").catch(() => null);
+  return text ? parseStationFile(text, getEnv().APP_URL) : null;
+}
+
+/** Saves the demo's starting point, written under another name first so a reset never reads half of it. */
+export async function writeStartingPoint(file: unknown): Promise<void> {
+  const target = startingPointFile();
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(`${target}.part`, JSON.stringify(file));
+  await rename(`${target}.part`, target);
+}
+
+/** Goes back to the sample content from the next reset. */
+export async function forgetStartingPoint(): Promise<void> {
+  await rm(startingPointFile(), { force: true });
+}
+
+export const hasStartingPoint = async () => (await readFile(startingPointFile()).then(() => true).catch(() => false));
+
 async function seed(database: () => Promise<import("@auvyra/database").DatabaseAdapter>): Promise<void> {
   const env = getEnv();
+  const ownerEmail = demoOwnerEmail();
   await seedDemo(await database(), {
-    appUrl: env.APP_URL, azuracastUrl: env.AUVYRA_DEMO_AZURACAST_URL, azuracastStation: env.AUVYRA_DEMO_STATION,
+    appUrl: env.APP_URL,
+    azuracastUrl: env.AUVYRA_DEMO_AZURACAST_URL,
+    azuracastStation: env.AUVYRA_DEMO_STATION,
+    christmasStation: env.AUVYRA_DEMO_CHRISTMAS_STATION,
     discord: { applicationId: env.AUVYRA_DEMO_DISCORD_APP_ID, clientSecret: env.AUVYRA_DEMO_DISCORD_SECRET },
+    owner: ownerEmail ? { email: ownerEmail, password: env.AUVYRA_DEMO_OWNER_PASSWORD } : undefined,
+    startingPoint: await readStartingPoint(),
   });
 }
 

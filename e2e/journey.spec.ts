@@ -1194,6 +1194,19 @@ test.describe("system settings", () => {
     await expect(main.getByRole("heading", { name: "The dashboard" }).first()).toBeVisible();
   });
 
+  test("writes promotions for auvyra.org, which need the station on https", async () => {
+    await page.goto("/dashboard/promotions");
+    const main = await settledMain();
+    await expect(main.getByRole("heading", { name: "Promotions" })).toBeVisible();
+    await main.getByLabel("List this station").check();
+    await main.getByLabel("About the station").fill("Late-night radio for the harbour.");
+    await main.getByRole("button", { name: "Add an event, offer or news" }).click();
+    await main.getByLabel("Title").fill("Live on the pier");
+    await main.getByRole("button", { name: "Save and send to auvyra.org" }).click();
+    // This test station is on plain http, so nothing can be sent, and it says why.
+    await expect(main.getByText("Promotions need your website on https")).toBeVisible();
+  });
+
   test("checks S3 storage before using it, and keeps the secret to itself", async () => {
     await page.goto("/dashboard/storage");
     const main = await settledMain();

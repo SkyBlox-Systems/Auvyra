@@ -25,7 +25,7 @@ async function sendContactMessageUntranslated(input: unknown): Promise<FormResul
 }
 
 export async function sendContactMessage(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return translated(await sendContactMessageUntranslated(input));
 }

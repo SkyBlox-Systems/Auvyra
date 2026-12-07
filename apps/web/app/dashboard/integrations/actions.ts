@@ -40,7 +40,7 @@ function hostIsParseable(value: string): boolean {
 }
 
 export async function testConnection(baseUrl: string, apiKey: string): Promise<TestResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   await requirePermission("integrations.manage");
   if (!hostIsParseable(baseUrl)) return { ok: false, message: "Enter a full URL, such as https://radio.example.com." };
@@ -72,7 +72,7 @@ const saveSchema = z.object({
 });
 
 export async function saveConnection(input: z.input<typeof saveSchema>): Promise<{ ok: boolean; message: string }> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("integrations.manage");
   const parsed = saveSchema.safeParse(input);

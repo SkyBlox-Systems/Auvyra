@@ -41,7 +41,7 @@ async function context() {
 /** Reads the source and says what's in it. Saves nothing. */
 export async function previewImportAction(form: FormData): Promise<Outcome<ImportPreview>> {
   // Locked in the demo too: anyone can sign in there, and this makes the server download from wherever it is told.
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return { ok: false, message: locked.message };
   const request = await requestFrom(form);
   if (!request.ok) return request;
@@ -49,7 +49,7 @@ export async function previewImportAction(form: FormData): Promise<Outcome<Impor
 }
 
 export async function runImportAction(form: FormData): Promise<Outcome<ImportResult>> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return { ok: false, message: locked.message };
   const request = await requestFrom(form);
   if (!request.ok) return request;

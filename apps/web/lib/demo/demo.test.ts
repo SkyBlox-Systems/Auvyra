@@ -8,7 +8,8 @@ import { verifyPassword } from "../auth/password";
 import { pauseEmailQueue } from "../services/email";
 import { loadDiscordActivity } from "../services/discord-activity";
 import { isSetupComplete } from "../setup";
-import { DEMO_LOGIN, nextReset, withoutOutsideLinks } from "./mode";
+import { buildStationExport, parseStationFile } from "../services/transfer";
+import { DEMO_LOGIN, isChristmasDay, nextReset, withoutOutsideLinks } from "./mode";
 import { seedDemo } from "./seed";
 
 describe("demo mode", () => {
@@ -99,6 +100,46 @@ describe("the demo station", () => {
     expect((await db.records.list({ stationId, kind: "poll", status: "open" }, { perPage: 5 })).total).toBe(1);
     const presenter = (await db.presenters.list({ stationId }, { perPage: 1 })).items[0];
     expect(presenter?.photoUrl).toMatch(/^https:\/\/demo\.auvyra\.org\/demo-art\/\w+\.svg$/);
+  });
+
+  it("makes the real owner an account, and starts from what they saved instead of the sample content", async () => {
+    const { items: before } = await db.stations.list({ perPage: 1 });
+    const saved = await buildStationExport(db, before[0]!, "website", "https://demo.auvyra.org");
+    // A changed starting point: renamed, with one story of its own.
+    saved.station.name = "Owner's Radio";
+    saved.tables.news = (saved.tables.news ?? []).slice(0, 1);
+
+    // A fresh database, as at each reset.
+    await db.disconnect();
+    rmSync(path.join(directory, "demo.sqlite"), { force: true });
+    db = await createDatabase({ provider: "sqlite", url: `file:${path.join(directory, "demo.sqlite")}` });
+    await db.connect();
+    await db.initialize();
+
+    await seedDemo(db, {
+      appUrl: "https://demo.auvyra.org",
+      azuracastUrl: "",
+      azuracastStation: "",
+      owner: { email: "richard@example.com", password: "a-long-owner-password" },
+      // Read back as a reset reads it.
+      startingPoint: parseStationFile(JSON.stringify(saved), "https://demo.auvyra.org"),
+      now: new Date("2026-12-07T10:00:00Z"),
+    });
+    const realOwner = await db.users.findByEmail("richard@example.com");
+    expect(realOwner?.role).toBe("owner");
+    expect(await verifyPassword(realOwner!.passwordHash, "a-long-owner-password")).toBe(true);
+    expect(await db.users.findByEmail(DEMO_LOGIN.email)).not.toBeNull();
+    const { items: stations } = await db.stations.list({ perPage: 5 });
+    expect(stations.map((station) => station.name)).toEqual(["Owner's Radio"]);
+    expect((await db.news.listPublished(stations[0]!.id, { perPage: 10 })).total).toBe(1);
+    expect(await isSetupComplete(db)).toBe(true);
+  });
+
+  it("knows Christmas Day in the UK", () => {
+    expect(isChristmasDay(new Date("2026-12-24T23:59:00Z"))).toBe(false);
+    expect(isChristmasDay(new Date("2026-12-25T00:00:00Z"))).toBe(true);
+    expect(isChristmasDay(new Date("2026-12-25T23:59:00Z"))).toBe(true);
+    expect(isChristmasDay(new Date("2026-12-26T00:00:00Z"))).toBe(false);
   });
 });
 

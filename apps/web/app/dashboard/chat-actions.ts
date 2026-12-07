@@ -12,7 +12,7 @@ async function context() {
 
 export async function postStaffChatAction(message: unknown) {
   // On the demo, visitors would be posting to the public chat as the station.
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return postStaffChat(await context(), message);
 }

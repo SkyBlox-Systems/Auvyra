@@ -20,6 +20,8 @@ export const serverEnvSchema = z.object({
   /** Where the dashboard's Get help page sends a support report, when the station's admin presses Send. */
   AUVYRA_SUPPORT_URL: z.url().default("https://auvyra.org/api/support"),
   /** Where the station checks for, and downloads, new versions of Auvyra. */
+  /** Where the station sends its promotions, for auvyra.org's promotions page. */
+  AUVYRA_PROMOTIONS_URL: z.url().default("https://auvyra.org/api/promotions"),
   AUVYRA_UPDATES_URL: z.url().default("https://auvyra.org/api/updates"),
   /** false turns automatic updates off on this server, whatever the Updates page says. Update now still works. */
   AUVYRA_AUTO_UPDATES: z
@@ -36,6 +38,14 @@ export const serverEnvSchema = z.object({
   /** For the demo: a Discord application, so the demo also opens as a Discord Activity. Both, or neither. */
   AUVYRA_DEMO_DISCORD_APP_ID: z.string().default(""),
   AUVYRA_DEMO_DISCORD_SECRET: z.string().default(""),
+  /** For the demo: another station on the same AzuraCast, played instead on Christmas Day, UK time. */
+  AUVYRA_DEMO_CHRISTMAS_STATION: z.string().default(""),
+  /**
+   * For the demo: the demo's real owner, made on every reset alongside the shared login. Nothing is locked
+   * for them, and they can make what they've set up the demo's starting point. Both, or neither.
+   */
+  AUVYRA_DEMO_OWNER_EMAIL: z.string().trim().toLowerCase().default(""),
+  AUVYRA_DEMO_OWNER_PASSWORD: z.string().default(""),
   /** Shared with the updater container. Docker Compose sets it; without it, updates are only announced. */
   UPDATES_DIR: z.string().default(""),
 }).superRefine((env, context) => {

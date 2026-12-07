@@ -21,16 +21,16 @@ function refreshing(result: FormResult): FormResult {
 }
 
 export async function savePresenterAction(id: string | null, input: unknown) {
-  return refreshing(await savePresenter(await context(), id, demoSafe(input)));
+  return refreshing(await savePresenter(await context(), id, await demoSafe(input)));
 }
 
 export async function saveMyPresenterProfileAction(input: unknown) {
-  return refreshing(await saveOwnProfile(await context(), demoSafe(input)));
+  return refreshing(await saveOwnProfile(await context(), await demoSafe(input)));
 }
 
 /** A presenter's picture: "mine" from their own profile page, "any" from the presenter editor. Answers with the image's ID. */
 export async function uploadPresenterPhotoAction(whose: "mine" | "any", form: FormData): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const file = form.get("file");
   if (!(file instanceof File)) return { ok: false, message: "Choose a picture first." };
@@ -43,7 +43,7 @@ export async function deletePresenterAction(id: string) {
 }
 
 export async function saveShowAction(id: string | null, input: unknown) {
-  return refreshing(await saveShow(await context(), id, demoSafe(input)));
+  return refreshing(await saveShow(await context(), id, await demoSafe(input)));
 }
 
 export async function deleteShowAction(id: string) {
@@ -51,5 +51,5 @@ export async function deleteShowAction(id: string) {
 }
 
 export async function saveStationAction(input: unknown) {
-  return refreshing(await saveStation(await context(), demoSafe(input)));
+  return refreshing(await saveStation(await context(), await demoSafe(input)));
 }

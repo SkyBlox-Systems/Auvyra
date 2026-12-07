@@ -14,7 +14,7 @@ export default [
   {
     files: ["scripts/**/*.mjs", "e2e/**/*.mjs"],
     languageOptions: {
-      globals: { Buffer: "readonly", clearInterval: "readonly", console: "readonly", process: "readonly", setInterval: "readonly", URL: "readonly" },
+      globals: { Buffer: "readonly", clearInterval: "readonly", console: "readonly", fetch: "readonly", process: "readonly", setInterval: "readonly", URL: "readonly" },
     },
   },
 ];

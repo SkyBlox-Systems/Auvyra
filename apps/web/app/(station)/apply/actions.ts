@@ -24,7 +24,7 @@ async function sendApplicationUntranslated(input: unknown): Promise<FormResult> 
 }
 
 export async function sendApplication(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return translated(await sendApplicationUntranslated(input));
 }

@@ -15,7 +15,7 @@ async function context() {
 export async function saveContentAction(kind: unknown, id: string | null, input: unknown): Promise<FormResult> {
   const parsedKind = contentKindSchema.safeParse(kind);
   if (!parsedKind.success) return { ok: false, message: "Unknown content type." };
-  const result = await saveContent(await context(), parsedKind.data, id, demoSafe(input));
+  const result = await saveContent(await context(), parsedKind.data, id, await demoSafe(input));
   if (result.ok) revalidatePath("/dashboard", "layout");
   return result;
 }

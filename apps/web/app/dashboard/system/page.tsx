@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@auvyra/ui";
 import { Activity, CircleAlert, CircleCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { pruneActivityAction, signOutOtherSessionsAction } from "@/app/dashboard/admin-actions";
+import { forgetDemoStartingPointAction, saveDemoStartingPointAction } from "@/app/dashboard/demo-actions";
 import { BackupsCard } from "@/components/dashboard/backups-card";
 import { ActionButton } from "@/components/dashboard/action-button";
 import { SecurityPolicyForm } from "@/components/dashboard/security-policy-form";
@@ -17,6 +18,8 @@ import { buildChannel, CHANNEL_LABELS } from "@/lib/build-channel";
 import { can } from "@/lib/auth/permissions";
 import { connectStation } from "@/lib/azuracast";
 import { getDb } from "@/lib/db";
+import { isDemoOwner } from "@/lib/demo/mode";
+import { hasStartingPoint } from "@/lib/demo/reset";
 import { getEnv } from "@/lib/env";
 import { formatDate, formatRelative, formatTime } from "@/lib/format";
 import { listBackups, loadBackupSettings, loadBackupState } from "@/lib/services/backups";
@@ -84,6 +87,32 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       </dl>
 
       <SystemForm initial={system} />
+
+      {(await isDemoOwner()) && (
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle>The demo&apos;s starting point</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            <p className="text-muted">
+              Only you see this, as the demo&apos;s own owner. Nothing is locked for you. The demo resets on the hour, and visitors&apos; changes go then.
+              {(await hasStartingPoint())
+                ? " It starts from what you saved. Save again to update it."
+                : " It starts from the sample station. Set it up as you'd like visitors to find it, then save it here."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <ActionButton action={saveDemoStartingPointAction} variant="default" confirm="Make the demo, as it is now, what every reset brings back?">
+                Use this as the demo&apos;s starting point
+              </ActionButton>
+              {(await hasStartingPoint()) && (
+                <ActionButton action={forgetDemoStartingPointAction} variant="ghost" confirm="Go back to the sample station from the next reset?">
+                  Go back to the sample station
+                </ActionButton>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="mt-4">
         <CardHeader>

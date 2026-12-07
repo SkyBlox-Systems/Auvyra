@@ -25,7 +25,7 @@ async function underSetupLimit(): Promise<boolean> {
 
 /** Step 1: nothing about this server is revealed until the token is proven. */
 export async function checkSetupToken(token: string): Promise<{ ok: false; message: string } | { ok: true; report: SystemReport }> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   if (!(await underSetupLimit())) return { ok: false, message: TOO_MANY };
   const env = getEnv();
@@ -46,7 +46,7 @@ const setupSchema = z.object({
 });
 
 export async function createOwner(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   if (!(await underSetupLimit())) return { ok: false, message: TOO_MANY };
 
@@ -82,7 +82,7 @@ export async function createOwner(input: unknown): Promise<FormResult> {
 }
 
 export async function saveSetupBranding(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, station } = await getDashboardContext();
   return saveBranding({ db: await getDb(), user, station }, input);

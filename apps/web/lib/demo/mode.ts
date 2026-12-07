@@ -16,9 +16,33 @@ export const DEMO_LOGIN = { name: "Demo Admin", email: "demo@auvyra.org", passwo
 
 export const DEMO_LOCKED_MESSAGE = "This is locked in the demo, so it keeps working for everyone. It works in your own Auvyra.";
 
-/** Returns the refusal while in demo mode, for an action to hand straight back. */
-export function demoLock(): { ok: false; message: string } | null {
-  return isDemo() ? { ok: false, message: DEMO_LOCKED_MESSAGE } : null;
+/** The demo's real owner, from AUVYRA_DEMO_OWNER_EMAIL, when one is set up. */
+export function demoOwnerEmail(): string | null {
+  const env = getEnv();
+  return env.AUVYRA_DEMO_OWNER_EMAIL && env.AUVYRA_DEMO_OWNER_PASSWORD.length >= 12 ? env.AUVYRA_DEMO_OWNER_EMAIL : null;
+}
+
+/** Whether whoever is signed in is the demo's real owner, for whom nothing is locked. */
+export async function isDemoOwner(): Promise<boolean> {
+  const email = demoOwnerEmail();
+  if (!isDemo() || !email) return false;
+  // Loaded here, not at the top: the session module reaches the database, which loads this one.
+  const { getCurrentUser } = await import("../auth/session");
+  const user = await getCurrentUser().catch(() => null);
+  return user?.email.toLowerCase() === email && user.role === "owner";
+}
+
+/** Returns the refusal while in demo mode, for an action to hand straight back. The demo's real owner is never refused. */
+export async function demoLock(): Promise<{ ok: false; message: string } | null> {
+  if (!isDemo() || (await isDemoOwner())) return null;
+  return { ok: false, message: DEMO_LOCKED_MESSAGE };
+}
+
+/** Christmas Day in the UK, when the demo plays its Christmas station, if it has one. */
+export function isChristmasDay(now = new Date()): boolean {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", month: "numeric", day: "numeric" }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value;
+  return part("month") === "12" && part("day") === "25";
 }
 
 /** The demo resets on the hour. */
@@ -74,7 +98,7 @@ export function withoutOutsideLinks<T>(value: T, appUrl: string): T {
   return walk(value) as T;
 }
 
-/** In demo mode, cleans what a visitor saves; otherwise hands it back untouched. */
-export function demoSafe<T>(input: T): T {
-  return isDemo() ? withoutOutsideLinks(input, getEnv().APP_URL) : input;
+/** In demo mode, cleans what a visitor saves; otherwise, or for the demo's real owner, hands it back untouched. */
+export async function demoSafe<T>(input: T): Promise<T> {
+  return isDemo() && !(await isDemoOwner()) ? withoutOutsideLinks(input, getEnv().APP_URL) : input;
 }

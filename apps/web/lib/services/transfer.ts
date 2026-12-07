@@ -131,7 +131,7 @@ const legacySchema = z.object({
   shows: z.array(z.record(z.string(), z.unknown())),
 });
 
-type StationFile = z.infer<typeof fileSchema>;
+export type StationFile = z.infer<typeof fileSchema>;
 
 function readFormat(json: unknown): StationFile | null {
   const current = fileSchema.safeParse(json);

@@ -4,6 +4,23 @@ What changed in each version of Auvyra, newest first. Versions follow [semantic 
 
 To update, see [Updates](https://docs.auvyra.org/dashboard/updates) in the docs. Back up first.
 
+## 1.3.0
+
+### Promotions
+
+Put your station in front of people looking for something new to listen to. **Promotions**, in the dashboard, puts your station and what's on at it on [auvyra.org/promotions](https://auvyra.org/promotions). Only owners can change it.
+
+- **Your station's own page on auvyra.org**, and a card on the promotions page: a summary, a description of up to 3,000 characters, up to five genres, where you are and your language, a banner, a gallery of up to six pictures, a Listen live link, and links to your pages on Discord, Instagram, Facebook, X, Bluesky, Threads, TikTok, YouTube, Twitch, SoundCloud and Mixcloud.
+- **Events, offers and news**: up to ten at a time, each shown for up to 30 days. Each has a description, a main picture and up to four more, a link with a button of your own, such as Get tickets, and for an event when and where it happens, or for an offer a code to use.
+- **Live as soon as you save.** Visitors can search the promotions page and filter it by genre.
+- Pictures are chosen or uploaded from the Media Library. Pictures and links have to be on your own website, which must be on HTTPS and reachable from the internet, so auvyra.org can check the promotions really come from you. Text is shown as plain text.
+- SkyBlox Systems can take down anything that shouldn't be there.
+
+### The demo
+
+- On Christmas Day the demo can play another station on its AzuraCast, such as one with a Christmas playlist (`AUVYRA_DEMO_CHRISTMAS_STATION`).
+- The demo can have an owner of its own (`AUVYRA_DEMO_OWNER_EMAIL` and `AUVYRA_DEMO_OWNER_PASSWORD`). Nothing is locked for them, and **Use this as the demo's starting point**, in System, makes what they've set up come back after every hourly reset, instead of the sample station.
+
 ## 1.2.0
 
 ### Security

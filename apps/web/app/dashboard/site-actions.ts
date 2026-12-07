@@ -26,11 +26,11 @@ function refreshing<Result extends FormResult>(result: Result): Result {
 }
 
 export async function saveAppearanceAction(input: unknown) {
-  return refreshing(await saveAppearance(await context(), demoSafe(input)));
+  return refreshing(await saveAppearance(await context(), await demoSafe(input)));
 }
 
 export async function saveDraftAction(input: unknown) {
-  return saveDraft(await context(), demoSafe(input));
+  return saveDraft(await context(), await demoSafe(input));
 }
 
 export async function discardDraftAction() {
@@ -38,7 +38,7 @@ export async function discardDraftAction() {
 }
 
 export async function saveSystemSettingsAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await saveSystemSettings(await context(), input));
 }

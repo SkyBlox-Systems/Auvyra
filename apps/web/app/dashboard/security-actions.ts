@@ -29,7 +29,7 @@ function refreshing<Result extends FormResult>(result: Result, ...paths: string[
 export type SetupStart = (TwoFactorSetup & { qr: string }) | FormResult;
 
 export async function beginTwoFactorSetupAction(): Promise<SetupStart> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   const db = await getDb();
@@ -46,7 +46,7 @@ export async function beginTwoFactorSetupAction(): Promise<SetupStart> {
  * The screen refreshes when they press Done.
  */
 export async function confirmTwoFactorSetupAction(input: { code: string; password: string }): Promise<RecoveryResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
@@ -61,7 +61,7 @@ export async function confirmTwoFactorSetupAction(input: { code: string; passwor
 }
 
 export async function disableTwoFactorAction(input: { password: string; code: string }): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
@@ -71,7 +71,7 @@ export async function disableTwoFactorAction(input: { password: string; code: st
 }
 
 export async function replaceRecoveryCodesAction(code: string): Promise<RecoveryResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   if (!mayCheck(user.id)) return TOO_MANY_CHECKS;
@@ -84,28 +84,28 @@ export async function replaceRecoveryCodesAction(code: string): Promise<Recovery
 }
 
 export async function signOutDeviceAction(sessionId: string): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   return refreshing(await signOutOwnSession(await getDb(), user, sessionId, await getCurrentSessionId()), "/dashboard/account");
 }
 
 export async function signOutOtherDevicesAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requireUser();
   return refreshing(await signOutOtherOwnSessions(await getDb(), user, await getCurrentSessionId()), "/dashboard/account");
 }
 
 export async function saveSecurityPolicyAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("system.manage");
   return refreshing(await saveSecurityPolicy(await getDb(), user, input), "/dashboard/system");
 }
 
 export async function resetUserTwoFactorAction(id: string): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("users.manage");
   return refreshing(await resetUserTwoFactor({ db: await getDb(), user }, id), "/dashboard/users");

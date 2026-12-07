@@ -10,7 +10,7 @@ import { fieldErrors, type FormResult } from "@/lib/forms";
 
 /** How the listener app looks for this station. Whoever may change the website's look may change this. */
 export async function saveAppOptionsAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const { user, station } = await getDashboardContext();
   if (!can(user.role, "appearance.manage")) return { ok: false, message: "You do not have permission to change how the app looks." };

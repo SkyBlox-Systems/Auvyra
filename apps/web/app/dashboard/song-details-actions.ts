@@ -9,7 +9,7 @@ import { saveLyricsOffset, startMeasuringLyricsTiming } from "@/lib/services/lyr
 import { saveSongDetails } from "@/lib/services/song-details";
 
 export async function saveSongDetailsAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("integrations.manage");
   const { station } = await getDashboardContext();
@@ -19,7 +19,7 @@ export async function saveSongDetailsAction(input: unknown): Promise<FormResult>
 }
 
 export async function saveLyricsOffsetAction(input: unknown): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("integrations.manage");
   const { station } = await getDashboardContext();
@@ -29,7 +29,7 @@ export async function saveLyricsOffsetAction(input: unknown): Promise<FormResult
 }
 
 export async function measureLyricsTimingAction(): Promise<FormResult> {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   const user = await requirePermission("integrations.manage");
   const { station } = await getDashboardContext();

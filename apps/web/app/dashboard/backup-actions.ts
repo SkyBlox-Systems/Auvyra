@@ -20,13 +20,13 @@ function refreshing(result: FormResult): FormResult {
 }
 
 export async function saveBackupSettingsAction(input: unknown) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await saveBackupSettings(await context(), input));
 }
 
 export async function backupNowAction() {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await backupNow(await context(), getEnv().APP_URL));
 }
@@ -37,7 +37,7 @@ export async function dismissChecklistAction() {
 }
 
 export async function deleteBackupAction(name: string) {
-  const locked = demoLock();
+  const locked = await demoLock();
   if (locked) return locked;
   return refreshing(await deleteBackup(await context(), String(name)));
 }
